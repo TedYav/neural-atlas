@@ -98,3 +98,20 @@ export function plateStart(m: Model, plate: number): number {
   const c = counts(m)
   return plate === 0 ? 0 : c.embedding + (plate - 1) * c.layer
 }
+
+/**
+ * Multiplications in linear maps and attention dot products for one new
+ * position when earlier keys and values are cached. Deliberately excludes
+ * non-matrix work (nonlinearities, normalization, positions, sampling, etc.).
+ */
+export function projectionWork(m: Model, prefix: number, loops = 1) {
+  const { width:d, hidden:f } = m
+  const qkvo = d * (2*d + 2*m.kv*d/m.heads)
+  const experts = d * f * (m.affine ? 2 : 3) * m.active
+  const router = m.experts > 1 ? d * m.experts : 0
+  const attention = 2*d*prefix
+  const vocabularyScores = d*m.vocab
+  return (qkvo + experts + router + attention)*m.layers*loops + vocabularyScores
+}
+
+export const helloWork = (m: Model) => projectionWork(m,1) + projectionWork(m,2)

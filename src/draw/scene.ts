@@ -33,7 +33,7 @@ export class Scene {
   draw(lens: Lens, state: Contents, quick: boolean) {
     const { model: m, view: v, p } = lens
     const t = detailOpacity(lens)
-    const dpr = quick && t < 1 ? 1 : v.dpr
+    const dpr = quick ? 1 : v.dpr
     if (this.network.canvas.width !== Math.round(v.w * dpr)) {
       this.network = surface(this.network.canvas, { ...v, dpr })
     }
@@ -128,8 +128,9 @@ export function targetAt(lens: Lens, pos: Point) {
   const p = lens.p
   const { index, u, v } = p.at(pos.x, pos.y)
   const root = lens.plate(index)
-  if (v < 0 || v > 1 || u < 0 || u > 1) return
-  if (lens.cam.zoom < p.layerZoom * .52) return root
+  if (v < 0 || v > 1) return
+  if (lens.cam.zoom < p.layerZoom*.52 && u>=-.09 && u<=1.09) return root
+  if (u < 0 || u > 1) return
   const path = lens.pathUnder(pos, p)
   let target = root
   for (const node of path.slice(1)) {

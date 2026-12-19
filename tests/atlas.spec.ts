@@ -1,0 +1,183 @@
+import { expect, test, type Page } from '@playwright/test'
+import { models } from '../src/models.ts'
+
+const pageURL = new URL('../dist/index.html',import.meta.url).href
+const errors = new WeakMap<Page,string[]>()
+async function launch(page: Page) {
+  const issues: string[] = []
+  errors.set(page,issues)
+  page.on('pageerror',error=>issues.push(error.message))
+  page.on('request',r=>{
+    if (/^https?:/.test(r.url())) issues.push('Unexpected network request')
+  })
+  page.on('console',message=>{
+    if (message.type()==='error') issues.push(message.text())
+  })
+  await page.goto(pageURL)
+  await expect(page.locator('#model-name')).toHaveText('GPT-2 Small')
+}
+test.beforeEach(async ({ page })=>{await launch(page)})
+test.afterEach(async ({page})=>{expect(errors.get(page)).toEqual([])})
+
+async function choose(page: Page, i: number) {
+  await page.locator('#model').click()
+  await page.locator(`button[data-model="${i}"]`).click()
+  await expect(page.locator('#model-name')).toHaveText(models[i].name)
+}
+async function seek(page: Page,time: number) {
+  await page.locator('#seek').evaluate((slider: HTMLInputElement,v)=>{
+    slider.value=String(v)
+    slider.dispatchEvent(new Event('input',{bubbles:true}))
+  },time)
+}
+async function frame(page: Page) {
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+}
+async function fits(page: Page, selector: string) {
+  const bounds = await page.locator(selector).boundingBox()
+  const v = page.viewportSize()!
+  expect(bounds,selector).toBeTruthy()
+  expect(bounds!.x,selector).toBeGreaterThanOrEqual(-.5)
+  expect(bounds!.y,selector).toBeGreaterThanOrEqual(-.5)
+  expect(bounds!.x+bounds!.width,selector).toBeLessThanOrEqual(v.width+.5)
+  expect(bounds!.y+bounds!.height,selector).toBeLessThanOrEqual(v.height+.5)
+}
+
+test('one offline page, five architectures, stable addresses and a round trip through every scale', async ({page})=>{
+  for (const [i] of models.entries()) {
+    await choose(page,i)
+    const stops=page.locator('#levels button')
+    for (let j=1;j<=5;j++) {
+      await stops.nth(j).click()
+      await expect(stops.nth(j)).toHaveAttribute('aria-current','step')
+      await expect(page.locator('#in-frame')).toHaveText(/^[1-9][0-9,]* parameter/)
+    }
+    const first=await page.locator('.equation-card').innerText()
+    expect(first).toMatch(/Parameter [\d,]+ of [\d,]+/)
+    await page.locator('#reset').click()
+    await expect(page.locator('#identity')).toBeVisible()
+    await stops.last().click()
+    await expect(page.locator('.equation-card')).toHaveText(first,{useInnerText:true})
+    await page.keyboard.press('0')
+    await expect(page.locator('#readout')).toHaveText('1.0×')
+  }
+})
+
+test('mouse, drag, keyboard and return controls work on the actual map',async ({page})=>{
+  const bounds=(await page.locator('#flow').boundingBox())!
+  const x=bounds.width/2, y=bounds.y+bounds.height*.52
+  await page.mouse.click(x,y)
+  await expect(page.locator('#levels [aria-current=step]')).toHaveText('Layer')
+  const first=await page.locator('.trail').innerText()
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(42,y,{steps:14})
+  await page.mouse.up()
+  await expect(page.locator('.trail')).not.toHaveText(first,{useInnerText:true})
+  await page.mouse.move(x,y)
+  await page.mouse.wheel(0,-340)
+  await expect(page.locator('#readout')).not.toHaveText('15×')
+  await page.keyboard.press('0')
+  await page.keyboard.press('=')
+  await expect(page.locator('#readout')).toHaveText('2.0×')
+  await page.keyboard.press('Home')
+  await expect(page.locator('#readout')).toHaveText('1.0×')
+})
+
+test('hello timeline can pause, scrub and return to exploration',async ({page})=>{
+  await page.locator('#hello').click()
+  await page.locator('#play-toggle').click()
+  await expect(page.locator('#play-toggle')).toHaveAttribute('aria-label','Play')
+  await page.locator('#follow').click()
+  await seek(page,32)
+  await expect(page.locator('#beat-title')).toHaveText('A single multiplication')
+  await expect(page.locator('#memo')).toContainText('Contribution')
+  await expect(page.locator('#run-scale')).not.toHaveText('1.0×')
+  await seek(page,60)
+  await expect(page.locator('#result')).toHaveText('Hi!')
+  await expect(page.locator('#memo')).toContainText('247,119,360')
+  await page.locator('#play-toggle').click()
+  await expect(page.locator('#beat-title')).toContainText('You type')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#dock')).toBeVisible()
+})
+
+test('sparse routes change and the tiny model reuses layers and trains',async ({page})=>{
+  await choose(page,1)
+  await page.locator('button[data-mode="inference"]').click()
+  await page.locator('#play-toggle').click()
+  await seek(page,9)
+  await expect(page.locator('.expert-city .on')).toHaveCount(2)
+  await seek(page,18)
+  await expect(page.locator('.cache-grid .saved').first()).toBeVisible()
+  await page.locator('#run-model').click()
+  await page.locator('[data-model="4"]').click()
+  await page.locator('#loops').selectOption('2')
+  await expect(page.locator('.loop-controls')).toContainText('6 visits')
+  await page.locator('#loops').selectOption('0')
+  await page.locator('button[data-mode="training"]').click()
+  await page.locator('#play-toggle').click()
+  await seek(page,12)
+  await expect(page.locator('#beat-title')).toHaveText('Backpropagation')
+  await seek(page,24)
+  const result=page.locator('#memo .figure')
+  await expect(result).toContainText('→')
+  const [a,b]= (await result.innerText()).split(' → ').map(Number)
+  expect(b).toBeLessThan(a)
+  await page.locator('#train-again').click()
+  await page.locator('#play-toggle').click()
+  await seek(page,24)
+  await expect(result).toHaveText(new RegExp('^'+String(b)))
+  await page.locator('#restore').click()
+  await seek(page,24)
+  await expect(result).toHaveText(new RegExp('^'+String(a)))
+})
+
+test('settings, presentation, sources and help close cleanly',async ({page})=>{
+  await page.locator('#display').click()
+  await page.locator('[data-skin="2"]').click()
+  await expect(page.locator('[data-skin="2"]')).toHaveAttribute('aria-pressed','true')
+  await page.locator('#labels').click()
+  await expect(page.locator('#annotations')).toBeEmpty()
+  await page.locator('#labels').click()
+  await page.locator('#ambient').click()
+  await expect(page.locator('#top')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await page.locator('#about').click()
+  await expect(page.locator('#modal')).toContainText('124,439,808')
+  await page.keyboard.press('Escape')
+  await page.locator('#help').click()
+  await expect(page.locator('#modal')).toContainText('Find one weight')
+  await page.locator('#modal .close').click()
+})
+
+test('small screens keep the timeline, navigation and interactive targets in view',async ({page})=>{
+  for (const [width,height] of [[320,568],[375,667],[390,844],[768,1024],[844,390],[1280,720]]) {
+    await page.setViewportSize({width,height})
+    await frame(page)
+    for (const id of ['#hello','#model','#modes','#scale','#zoom-controls','#dive']) await fits(page,id)
+    await page.locator('#levels button').last().click()
+    await frame(page)
+    await fits(page,'.equation-card')
+    await fits(page,'#dive')
+    await page.locator('#reset').click()
+    await page.locator('#hello').click()
+    await frame(page)
+    for(const id of ['#play-toggle','#seek','#leave','#beat-caption','#memo']) await fits(page,id)
+    await page.locator('#leave').click()
+  }
+})
+
+test('two-finger touch zoom followed by a tap',async ({page,context,browserName})=>{
+  test.skip(browserName!=="chromium","Native multi-touch injection uses the Chromium DevTools Protocol.")
+  await page.setViewportSize({width:390,height:844})
+  const dev = await context.newCDPSession(page)
+  await dev.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2})
+  const touches=(r:number)=>[{x:195-r,y:426,id:1},{x:195+r,y:426,id:2}]
+  await dev.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:touches(32)})
+  for(let r=42;r<=132;r+=10)await dev.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:touches(r)})
+  await dev.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  await expect(page.locator('#readout')).toHaveText(/4\.\d×/)
+  await page.locator('#reset').click()
+  await expect(page.locator('#readout')).toHaveText('1.0×')
+})

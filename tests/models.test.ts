@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { counts, gpt, mixtral, llama, giant, models, plateStart } from '../src/models.ts'
+import { counts, gpt, mixtral, llama, giant, models, plateStart, helloWork, pocket, projectionWork } from '../src/models.ts'
 
 test('parameter totals include biases and norms, and count tied tables only once', () => {
   assert.equal(counts(gpt).total, 124_439_808)
@@ -20,4 +20,12 @@ test('each block has a unique contiguous range of safe integer addresses', () =>
     assert.equal(plateStart(m, m.layers + 1) + c.output, c.total)
     assert.ok(Number.isSafeInteger(c.total))
   }
+})
+
+test('hello counts scalar multiplies in the two cached decode steps, not every stored weight', () => {
+  assert.equal(helloWork(gpt), 247_119_360)
+  assert.equal(helloWork(pocket), 5328)
+  assert.equal(projectionWork(giant,2)-projectionWork(giant,1),2*giant.width*giant.layers)
+  assert.equal(helloWork({...giant,active:3})-helloWork(giant),6*giant.layers*giant.width*giant.hidden)
+  assert.equal(projectionWork(pocket,1,2),projectionWork(pocket,1)*2 - pocket.width*pocket.vocab)
 })

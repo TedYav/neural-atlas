@@ -1,7 +1,7 @@
 import { isEmbedding, isNorm, type Region, type TensorKind } from './atlas.ts'
 import { icon } from './icons.ts'
 import { full, short } from './math.ts'
-import { counts, type Model } from './models.ts'
+import { counts, helloWork, type Model } from './models.ts'
 import type { Lens } from './navigate.ts'
 import { signed } from './draw/details.ts'
 
@@ -70,6 +70,9 @@ export function modelInfo(m: Model) {
     <dl class="facts">${rows.map(([key,val])=>`<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
     ${m.experts > 1 ? `<h3>${short(c.active)} active per token</h3>
       <p>A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. Only the requested rows are read.</p>` : ''}
+    <h3>How much work goes into “Hi!”?</h3>
+    <p>For this one-token greeting and two-token reply, the illustrated architecture uses ${full(helloWork(m))} multiplications in its matrix operations. That counts the attention projections, scores and weighted values, feedforward layers, any router and selected experts, and the vocabulary scores.</p>
+    <p>We count one pass for “hello” and one for “Hi”, reusing earlier keys and values. This is an arithmetic count for the pictured layout. It excludes operations such as normalization, activations and sampling. A real chat may also include instructions, formatting and a longer history.</p>
     <h3>Reading this map</h3>
     <p>${m.data === 'live' ? 'This small model runs in the browser. The numbers at the deepest level are its actual parameters.' :
     (m.data === 'illustrated' ? 'The dimensions follow the published architecture. ' : 'The dimensions are hypothetical. ') +

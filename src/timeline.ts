@@ -1,7 +1,7 @@
 import { into, type Path } from './atlas.ts'
 import { type Experiment } from './experiment.ts'
 import { clamp, full, lerp, short, smooth } from './math.ts'
-import { counts } from './models.ts'
+import { counts, helloWork } from './models.ts'
 import { interpolate, scaleStops, type Lens } from './navigate.ts'
 import { home, type Camera } from './view.ts'
 
@@ -33,7 +33,7 @@ function hello(e: Experiment): Beat[] {
     beat(43.1, 'Score every possibility', `After the last block, normalization rescales the signal. The language model head gives each of the ${full(m.vocab)} tokens a score.`, 'distribution'),
     beat(48.1, 'The first reply token', 'Softmax turns scores into probabilities. A model can sample from them or take the top choice. For this story we pick “Hi”.', 'distribution'),
     beat(52, 'One more trip', '“Hi” becomes the new input. Every block can reuse the keys and values it saved for “hello”. This time we pick “!”.', 'cache'),
-    beat(56.7, 'Hi!', `Two reply tokens. Two passes through ${m.layers} blocks. The signals changed, but every learned weight stayed put.`, 'reply'),
+    beat(56.7, 'Hi!', `Two reply tokens. ${full(helloWork(m))} multiplications in the matrix operations alone. Every learned weight stayed put.`, 'reply'),
   ]
 }
 

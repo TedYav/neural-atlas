@@ -3,7 +3,7 @@ import type { Experiment, Prediction } from './experiment.ts'
 import { el, html, text } from './hud.ts'
 import { icon } from './icons.ts'
 import { clamp, full, magnification, noise, short } from './math.ts'
-import { counts } from './models.ts'
+import { counts, helloWork } from './models.ts'
 import type { Lens } from './navigate.ts'
 import { examples } from './pocket.ts'
 import { describeScale, type Timeline } from './timeline.ts'
@@ -13,6 +13,10 @@ const percent = (n: number) => (n*100).toFixed(1)+'%'
 const bar = (p: Prediction) => `<div class="bar"><span>${p.token}</span><i><u style="width:${100*p.probability}%"></u></i><b>${percent(p.probability)}</b></div>`
 const options = (choices: string[], current: number) => choices.map((name,i) =>
   `<option value="${i}" ${i===current?'selected':''}>${name}</option>`).join('')
+
+function response(e: Experiment, n: number) {
+  return e.passes.slice(0,n).map((p,i)=>i && !/^[!.,?]/.test(p.selected) ? ' '+p.selected : p.selected).join('')
+}
 
 function promptHtml(e: Experiment) {
   const tokens = e.passes[0].context
@@ -162,7 +166,9 @@ function memo(tl: Timeline) {
       return title('Next-token probabilities') + pass.choices.slice(0,3).map(bar).join('') +
         note('Top 3 · ' + full(m.vocab) + ' possible tokens')
     case 'reply':
-      return title('Reply') + large(e.passes.map(p=>p.selected).join('')) + note('2 new tokens · weights unchanged')
+      if (e.mode==='hello') return title('Just to say “Hi!”') + large(full(helloWork(m))) +
+        note('Matrix multiplications, counted one product at a time') + '<button class="about method">How is this counted? '+icon('info')+'</button>'
+      return title('Reply') + large(response(e,2)) + note('2 new tokens · weights unchanged')
     case 'loss':
       return title('Cross-entropy loss') + large(e.loss.toFixed(4)) + note(`Chance of “${e.target}” · ${percent(Math.exp(-e.loss))}`)
     case 'gradient':
@@ -187,7 +193,7 @@ export function updatePlayer(tl: Timeline, lens: Lens) {
     text('beat-caption',beat.caption)
     text('status', beat.title+'. '+beat.caption)
   }
-  const reply = e.passes.slice(0,tl.revealed).map(p=>p.selected).join('')
+  const reply = response(e,tl.revealed)
   const training = e.mode === 'training'
   const target = training ? e.target : reply
   const output = el('result')
