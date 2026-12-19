@@ -633,7 +633,10 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
-  if ((e.target as Element).closest('select,input,textarea,[contenteditable]')) return
+  // WebKit can still target a slider for one key after its dialog closes.
+  // Only an editor that is still on screen should consume app shortcuts.
+  const editor = (e.target as Element).closest('select,input,textarea,[contenteditable]')
+  if (editor?.getClientRects().length) return
   const key = e.key.toLowerCase()
   if (key === ' ' && (e.target as Element).closest('button') && !timeline) return
   if (timeline && (key === 'arrowright' || key === 'arrowleft')) {

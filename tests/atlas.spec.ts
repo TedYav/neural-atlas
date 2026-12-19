@@ -321,6 +321,10 @@ test('the common scale can move between all six stops, pause, scrub and return',
   await expect(page.locator('#countdown')).toContainText('315,445 years')
   await page.keyboard.press('Escape')
   await expect(page.locator('#modal')).toBeHidden()
+  // Reproduce WebKit's occasional key delivery to the just-hidden range.
+  await page.locator('#measure').dispatchEvent('keydown', { key: 'c', bubbles: true })
+  await expect(page.locator('#discs')).toBeVisible()
+  await page.locator('.close').click()
   await page.keyboard.press('c')
   await expect(page.locator('#discs')).toBeVisible()
   await page.locator('.close').click()
