@@ -1,0 +1,77 @@
+# Neural Atlas
+
+Follow a word through a transformer, from a whole model down to one multiplication.
+
+![Twelve luminous transformer blocks between the input and output of GPT-2 Small](docs/overview.jpg)
+
+## Take a look
+
+Open the built `dist/index.html` directly in a browser. It’s a self-contained file with its fonts and code inside. A fresh checkout needs the build step below.
+
+**Start with “What happens when I say hello?”** The one-minute tour follows a token into an attention head, finds a single weight, and pulls back to see how much work goes into “Hi!”.
+
+Click the **parameter count** or press **C** to compare the models at the same scale. Press **Pull back from one** to watch a single number shrink as nearly ten trillion come into frame.
+
+Then try three small experiments.
+
+1. **Find the scale.** Click the model name and choose **Atlas 10T**. Click **Weight**, then **Zoom out**. Follow the gold marker as one number disappears into a neuron, a matrix, an expert and a block.
+2. **Follow a word.** Choose **Mixtral 8×7B** and **Inference**. Look for two lit experts in each block. When the next token enters, the route changes and the previous token’s keys and values remain available.
+3. **Change the answer.** Choose **Pocket GPT** and **Change one real weight**. Drag left until “The sky is blue” turns into “The sky is black”. Close the experiment to restore the original number. In **Training**, watch a real gradient step change the weights and the loss.
+
+## Controls
+
+| Action | How |
+| --- | --- |
+| Zoom at a point | Wheel or pinch |
+| Pan | Drag or arrow keys |
+| Inspect a part | Click or tap it |
+| Compare the areas of all five models | Click the parameter count or press `C` |
+| Change scale | Drag the ruler, click its labels, or use `+` and `−` |
+| Cinematic zoom | **Auto zoom** or `Z`. From a weight, the trip goes outward |
+| Fit the whole model | `0` or Home |
+| Follow a token or update | Enable the camera in the playback strip |
+| Control time | Space, the scrubber, the speed selector, or left and right arrows during playback |
+| Hide the interface and drift through the model | `P` or **Display → Presentation mode** |
+| Change the look | **Display** has crystal sheets, a constellation view and three palettes |
+| Full screen, help, exit | `F`, `?`, Escape |
+
+## What’s real?
+
+| Model | Blocks | Unique parameters | Data |
+| --- | ---: | ---: | --- |
+| Pocket GPT | 2 | 2,976 | A transformer trained and run in this tab |
+| GPT-2 Small | 12 | 124,439,808 | Published shape, illustrated values and activity |
+| Mixtral 8×7B | 32 | 46,702,792,704 | Published shape, illustrated two-of-eight routing |
+| Llama 3.1 405B | 126 | 405,853,388,800 | Published shape, illustrated values and activity |
+| Atlas 10T | 96 | 9,954,672,001,024 | Invented two-of-64 mixture of experts |
+
+The large models use deterministic weights generated from their addresses. The atlas never downloads a checkpoint. “Hi!” is a scripted example. Pocket GPT uses a 24-token vocabulary and nine short training examples. It runs locally and keeps changes in memory until reset or reload.
+
+See [How the atlas works](docs/architecture.md) for model sources, the arithmetic behind “Hi!”, the camera, and the limits of the illustration.
+
+## Build and check
+
+Use Node.js 22.13 or later and npm. Run the following in the repository root.
+
+```sh
+npm ci
+npm run dev
+```
+
+For a portable HTML file and the numerical checks, run
+
+```sh
+npm run build
+npm test
+```
+
+The build typechecks first. Browser tests load the built file from disk, monitor runtime errors and flag unexpected HTTP requests.
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+For the additional engines, install them with `npx playwright install webkit firefox` and run `npx playwright test --browser all` after building. The two-finger input test uses Chromium’s touch injection.
+
+The app uses TypeScript, Canvas 2D and Vite. No runtime service or API key is needed. Inter and IBM Plex Mono are bundled through Fontsource. Their licenses are in the help dialog.
