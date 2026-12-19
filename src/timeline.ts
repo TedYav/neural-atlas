@@ -53,11 +53,15 @@ function inference(e: Experiment) {
       beat(10,'Reuse the same blocks',`This experiment visits the same ${m.layers} blocks ${e.loops} times. That’s ${m.layers*e.loops} block computations with the same ${full(counts(m).total)} parameters.`, 'loop') :
       beat(10, 'Save keys and values', 'Each successive block keeps a pair of lists for later tokens to look back at. This temporary memory is the KV cache.', 'cache'),
     beat(12.3, 'Turn scores into probabilities', `A final normalization rescales the signal. The language model head scores ${full(m.vocab)} tokens. Softmax turns those scores into probabilities.`, 'distribution'),
-    beat(15, `Choose “${p.selected}”`, 'Here we take the highest probability. Another way to generate text is to sample from the distribution.', 'distribution'),
+    beat(15, `Choose “${p.selected}”`, e.sampling ?
+      'We drew from the top three tokens. Each chance is proportional to the length of its bar.' :
+      'Here we take the most likely token. At the end you can try sampling instead.', 'distribution'),
     beat(17, 'Feed the new token back', `“${p.selected}” takes its own trip through the blocks. The keys and values from the prompt are already waiting.`, 'cache'),
     beat(19.4, 'Look back one token further', 'The new query can use the whole prefix. Each attention head chooses its own blend of the cached values.', 'attention'),
     beat(21.8, 'Predict again', 'Compute a fresh distribution over the same vocabulary. The input changed, so a different token can come out on top.', 'distribution'),
-    beat(24, 'Two tokens later', 'The reply grows one token at a time. The cache stays with this conversation. The model carries its weights to the next one.', 'reply'),
+    beat(24, 'Two tokens later', e.sampling ?
+      'A fresh draw can repeat a choice or give a different reply. The learned weights stay fixed.' :
+      'The reply grows one token at a time. Try sampling from the top three options with the same weights.', 'reply'),
   ]
 }
 

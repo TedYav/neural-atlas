@@ -319,7 +319,7 @@ function activeMode(mode: string) {
   }
 }
 
-function start(mode: Mode) {
+function start(mode: Mode, sample=false) {
   const speed = timeline?.e.mode === mode ? timeline.speed : 1
   const following = timeline?.e.mode === mode ? timeline.follow : undefined
   gestures.clear()
@@ -327,8 +327,9 @@ function start(mode: Mode) {
   hover()
   lens.flight = undefined
   lens.cam = home(lens.model)
-  const e = new Experiment(lens, lab, mode)
+  const e = new Experiment(lens, lab, mode, sample ? Math.random : undefined)
   timeline = new Timeline(e)
+  if (sample) timeline.seek(12.3)
   timeline.speed = speed
   timeline.follow = following ?? (timeline.follow && !reduced.matches)
   state.value = e.value
@@ -432,8 +433,13 @@ document.addEventListener('click', e=>{
       case 'run-model': popover('model-list'); break
       case 'back-beat': nextBeat(timeline,-1); break
       case 'next-beat': nextBeat(timeline,1); break
+      case 'sample-again': start('inference',true); break
       case 'train-again': timeline.e.commit(); start('training'); break
-      case 'restore': lab.reset(); start(timeline.e.mode); break
+      case 'restore':
+        lab.reset()
+        start(timeline.e.mode)
+        timeline.playing = false
+        break
     }
     redraw()
   }

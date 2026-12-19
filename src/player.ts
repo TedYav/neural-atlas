@@ -166,7 +166,8 @@ function memo(tl: Timeline) {
     case 'reply':
       if (e.mode==='hello') return title('Just to say “Hi!”') + large(full(helloWork(m))) +
         note('Individual multiplications in the matrices') + '<button class="about method">How is this counted? '+icon('info')+'</button>'
-      return title('Reply') + large(response(e,2)) + note('2 new tokens · weights unchanged')
+      return title(e.sampling?'Sampled reply':'Most likely at each step') + large(response(e,2)) +
+        `<button id="sample-again">${icon('cycle')}${e.sampling?'Sample again':'Sample from top 3'}</button>`
     case 'loss':
       return title('Cross-entropy loss') + large(e.loss.toFixed(4)) + note(`Chance of “${e.target}” · ${percent(Math.exp(-e.loss))}`)
     case 'gradient':
@@ -195,6 +196,8 @@ export function updatePlayer(tl: Timeline, lens: Lens) {
   const training = e.mode === 'training'
   const target = training ? e.target : reply
   const output = el('result')
+  const secondPass = e.token === 1 && tl.revealed === 1
+  el('sentence').classList.toggle('second-pass',secondPass)
   if (output.dataset.token !== target) {
     output.dataset.token = target
     output.innerHTML = icon('right') + `<span class="reply ${!target?'pending':''}">${training?'Target · ':''}${target || '···'}</span>`

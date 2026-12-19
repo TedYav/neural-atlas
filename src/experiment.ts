@@ -29,6 +29,17 @@ const ordered = (r: Result): Prediction[] => vocabulary
   .map((token,i)=>({token, probability:r.probabilities[i]}))
   .sort((a,b)=>b.probability-a.probability)
 
+/** A small top-k sampler. Keep the same choice across seeks within a run. */
+export function sampleTop3(choices: Prediction[], draw: number) {
+  const top = choices.slice(0,3)
+  let threshold = draw * top.reduce((total,item)=>total+item.probability,0)
+  for (const item of top) {
+    threshold -= item.probability
+    if (threshold<0) return item.token
+  }
+  return top.at(-1)!.token
+}
+
 const alternatives = [
   ['Hello', 'Hey'], ['clear','dark'], ['wet','tall'], ['purr','hello'],
   ['hello','bark'], ['cold','deep'], ['dark','hot'], ['cold','clear'], ['warm','hot'],
@@ -141,6 +152,7 @@ function focusPath(lens: Lens, block: number, mode: Mode, gradients?: Float64Arr
 
 export class Experiment {
   mode: Mode
+  sampling: boolean
   model: Model
   lab: Lab
   example: number
@@ -160,13 +172,14 @@ export class Experiment {
   private committed = false
   private sizes: ReturnType<typeof counts>
 
-  constructor(lens: Lens, lab: Lab, mode: Mode) {
+  constructor(lens: Lens, lab: Lab, mode: Mode, sample?: () => number) {
     const m = lab.model
     this.lab = lab
     this.model = m
     this.sizes = counts(m)
     this.block = Math.ceil(m.layers / 2)
     this.mode = mode
+    this.sampling = mode === 'inference' && !!sample
     this.step = lab.steps
     this.example = mode === 'hello' ? 0 : lab.example
     this.loops = mode === 'hello' ? 1 : lab.loops
@@ -180,8 +193,8 @@ export class Experiment {
       const w = this.original
       const result = w && (training ? evaluate(w,context,reply[i],this.loops) : append!(i===0 ? context : context.slice(-1)))
       const choices = result ? ordered(result) : illustrativeChoices(this.example,i,reply[i],0)
-      // The tour illustrates a fixed exchange. Inference takes the most likely token.
-      const selected = mode === 'hello' ? reply[i] : choices[0].token
+      // The tour illustrates a fixed exchange. Inference defaults to greedy decoding.
+      const selected = mode === 'hello' ? reply[i] : this.sampling ? sampleTop3(choices,sample!()) : choices[0].token
       this.passes.push({ context:[...context], selected, choices, result })
       context.push(selected)
     }

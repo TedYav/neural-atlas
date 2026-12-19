@@ -109,3 +109,22 @@ test('the attention strip and the prediction trace use identical shares',()=>{
   }
   assert.strictEqual(e.passes[0].result!.attention[0][1].values[1],e.passes[1].result!.attention[0][1].values[1])
 })
+
+test('a sample affects the next input, remains stable on rewind, and leaves the original weights alone', () => {
+  for (const m of [gpt,pocket]) {
+    const lab=new Lab(m)
+    const lens=new Lens(m,v)
+    const high=new Experiment(lens,lab,'inference',()=>.99999)
+    const low=new Experiment(lens,lab,'inference',()=>0)
+    const tl=new Timeline(high)
+    const [first,second]=high.passes
+    assert.notEqual(first.selected,low.passes[0].selected)
+    assert.equal(first.selected,first.choices[2].token)
+    assert.equal(second.context.at(-1),first.selected)
+    tl.seek(24)
+    tl.seek(3)
+    assert.equal(tl.e.pass.selected,first.selected)
+    assert.equal(lab.steps,0)
+    assert.equal(high.value(high.focus.tensor!,high.focus.start),low.value(low.focus.tensor!,low.focus.start))
+  }
+})
