@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#070a12">
+    <meta name="description" content="Explore a transformer from a whole neural network down to one weight. Follow a token or watch a training step.">
+    <title>Neural Atlas · A neural network explorer</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070a12'/%3E%3Cg fill='none' stroke='%2367e8d4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'%3E%3Cpath d='M3 10l13-7 13 7-13 7zM3 16l13 7 13-7M3 22l13 7 13-7'/%3E%3C/g%3E%3C/svg%3E">
+  </head>
+  <body>
+    <div id="app">
+      <header id="top">
+        <button id="brand" aria-label="Neural Atlas, return to the whole model">
+          <svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <path d="M2 23.5 18 32l16-8.5-16-8.4Z" fill="#10172c" stroke="#908aff"/>
+            <path d="M2 17.7 18 26l16-8.3-16-8.4Z" fill="#10253c" stroke="#6dbdff"/>
+            <path d="M2 11.7 18 20l16-8.3L18 3.3Z" fill="#103339" stroke="#69f0d4"/>
+            <path d="M10 7.5 26 16m0-8.5L10 16" stroke="#69f0d4" opacity=".56" stroke-width="1"/>
+            <g fill="#b0ffef" stroke="none"><circle cx="18" cy="11.7" r="1.7"/><circle cx="2" cy="11.7" r="1.5"/><circle cx="34" cy="11.7" r="1.5"/><circle cx="18" cy="20" r="1.5"/></g>
+          </svg>
+          <span>Neural Atlas</span>
+        </button>
+        <nav aria-label="View" id="modes">
+          <button data-mode="explore" aria-pressed="true"><i data-icon="compass"></i>Explore</button>
+          <button data-mode="inference" aria-pressed="false"><i data-icon="pulse"></i>Inference</button>
+          <button data-mode="training" aria-pressed="false"><i data-icon="cycle"></i>Training</button>
+        </nav>
+        <div class="tools">
+          <button id="display" data-tip="Display settings" aria-label="Display settings" aria-expanded="false"><i data-icon="sliders"></i></button>
+          <button id="expand" data-tip="Full screen · F" aria-label="Enter full screen"><i data-icon="expand"></i></button>
+          <button id="help" data-tip="How to explore · ?" aria-label="How to explore"><i data-icon="help"></i></button>
+        </div>
+      </header>
+      <main id="stage">
+        <canvas id="universe" aria-hidden="true"></canvas>
+        <canvas id="network" aria-hidden="true"></canvas>
+        <canvas id="flow" role="img" aria-label="Interactive transformer. Use the zoom controls or plus and minus keys, arrow keys to pan, and 0 to return."></canvas>
+        <div id="annotations"></div>
+        <section id="identity" aria-label="Model">
+          <div class="model-row">
+            <button id="model" aria-haspopup="true" aria-expanded="false" aria-label="Choose model">
+              <span id="model-name"></span><i data-icon="chevron"></i>
+            </button>
+            <button id="about" aria-label="About this model" data-tip="Model details &amp; sources"><i data-icon="info"></i></button>
+          </div>
+          <p id="stats"></p>
+          <button id="hello"><i data-icon="play"></i><span>What happens when I say hello?</span></button>
+        </section>
+        <section id="inspector" hidden></section>
+        <div id="playback" hidden></div>
+        <div id="gestures" aria-hidden="true">
+          <span><i data-icon="mouse"></i>Scroll to zoom</span>
+          <span><i data-icon="move"></i>Drag to pan</span>
+          <span><i data-icon="cursor"></i>Click to inspect</span>
+        </div>
+        <div id="hint" hidden></div>
+      </main>
+      <footer id="dock">
+        <div class="zoom-row">
+          <div id="zoom-controls">
+            <button id="minus" aria-label="Zoom out" data-tip="Zoom out · −"><i data-icon="minus"></i></button>
+            <output id="readout" aria-label="Magnification" aria-live="off">1.0×</output>
+            <button id="plus" aria-label="Zoom in" data-tip="Zoom in · +"><i data-icon="plus"></i></button>
+          </div>
+          <button id="reset" aria-label="Fit whole model" data-tip="Fit whole model · 0"><i data-icon="fit"></i></button>
+        </div>
+        <div id="scale" role="group" aria-label="Jump to a scale">
+          <div class="ticks"></div>
+          <div id="levels"></div>
+        </div>
+        <button id="dive"><i data-icon="dive"></i><span>Auto zoom</span></button>
+      </footer>
+      <section id="model-list" class="popover" aria-label="Choose model" hidden></section>
+      <section id="settings" class="popover" aria-label="Display settings" hidden></section>
+      <dialog id="modal"></dialog>
+      <div role="status" id="status" class="sr-only"></div>
+    </div>
+    <noscript>Turn on JavaScript to explore the network.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
