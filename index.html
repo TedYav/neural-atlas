@@ -27,7 +27,7 @@
           <button data-mode="training" aria-pressed="false"><i data-icon="cycle"></i>Training</button>
         </nav>
         <div class="tools">
-          <button id="display" data-tip="Display settings" aria-label="Display settings" aria-expanded="false"><i data-icon="sliders"></i></button>
+          <button id="display" aria-controls="settings" data-tip="Display settings" aria-label="Display settings" aria-expanded="false"><i data-icon="sliders"></i></button>
           <button id="expand" data-tip="Full screen · F" aria-label="Enter full screen"><i data-icon="expand"></i></button>
           <button id="help" data-tip="How to explore · ?" aria-label="How to explore"><i data-icon="help"></i></button>
         </div>
@@ -39,7 +39,7 @@
         <div id="annotations"></div>
         <section id="identity" aria-label="Model">
           <div class="model-row">
-            <button id="model" aria-haspopup="true" aria-expanded="false" aria-label="Choose model">
+            <button id="model" aria-controls="model-list" aria-expanded="false" aria-label="Choose model">
               <span id="model-name"></span><i data-icon="chevron"></i>
             </button>
             <button id="about" aria-label="About this model" data-tip="Model details &amp; sources"><i data-icon="info"></i></button>
@@ -70,7 +70,7 @@
           <div class="ticks"></div>
           <div id="levels"></div>
         </div>
-        <button id="dive"><i data-icon="dive"></i><span>Auto zoom</span></button>
+        <button id="dive" data-tip="Cinematic zoom · Z"><i data-icon="dive"></i><span>Auto zoom</span></button>
       </footer>
       <section id="transport" aria-label="Playback" hidden></section>
       <button id="leave-ambient" hidden></button>

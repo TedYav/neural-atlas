@@ -110,13 +110,17 @@ function frame(now: number) {
   if (animate || (moving && !timeline) || quick) request()
 }
 
-function closeMenu() {
+function menuTrigger() {
+  return el(menu==='settings' ? 'display' : timeline ? 'run-model' : 'model')
+}
+function closeMenu(restoreFocus=false) {
   if (!menu) return
   el(menu).hidden = true
-  el(menu === 'settings' ? 'display' : 'model').setAttribute('aria-expanded','false')
+  menuTrigger().setAttribute('aria-expanded','false')
+  if (restoreFocus) menuTrigger().focus({preventScroll:true})
   menu = ''
 }
-function popover(id: 'model-list' | 'settings') {
+function popover(id: 'model-list' | 'settings', keyboard=false) {
   const was = menu
   closeMenu()
   hover()
@@ -124,7 +128,8 @@ function popover(id: 'model-list' | 'settings') {
   menu = id
   if (menu === 'settings') displayMenu(state.skin,state.labels,moving)
   el(id).hidden = false
-  el(id === 'settings' ? 'display' : 'model').setAttribute('aria-expanded','true')
+  menuTrigger().setAttribute('aria-expanded','true')
+  if (keyboard) el(id).querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({preventScroll:true})
 }
 
 function openInfo(about: boolean) {
@@ -213,7 +218,7 @@ function setModel(m: Model) {
   state.attention = lab.attention
   hud = new Hud(m)
   if (mode) start(mode)
-  else el('model').focus({preventScroll:true})
+  el(mode ? 'run-model' : 'model').focus({preventScroll:true})
   redraw()
 }
 
@@ -281,12 +286,16 @@ function resize() {
 }
 new ResizeObserver(resize).observe(stage)
 window.addEventListener('resize',resize)
+let hiddenAt=0
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    hiddenAt=performance.now()
     cancelAnimationFrame(nowRequest)
     nowRequest = 0
   } else {
     last = performance.now()
+    if (hiddenAt && lens.flight && lens.flight.pause===undefined) lens.flight.began+=last-hiddenAt
+    hiddenAt=0
     redraw()
   }
 })
@@ -391,8 +400,8 @@ canvas.addEventListener('pointerdown',e=>{
 },true)
 el('brand').onclick = () => timeline || cinema ? leave() : go(0)
 el('hello').onclick = () => start('hello')
-el('model').onclick = () => popover('model-list')
-el('display').onclick = () => popover('settings')
+el('model').onclick = e => popover('model-list',e.detail===0)
+el('display').onclick = e => popover('settings',e.detail===0)
 el('help').onclick = () => openInfo(false)
 el('about').onclick = () => openInfo(true)
 el('reset').onclick = () => go(0)
@@ -414,6 +423,7 @@ document.addEventListener('click', e=>{
     if (example) lens.select(exampleWeight(lens,lab))
     lens.cam=lens.last.cam
     openTrial(modal,lab,lens.path)
+    modal.scrollTop=0
     redraw()
     return
   }
@@ -430,7 +440,7 @@ document.addEventListener('click', e=>{
           lens.select(timeline.e.path)
         }
         break
-      case 'run-model': popover('model-list'); break
+      case 'run-model': popover('model-list',e.detail===0); break
       case 'back-beat': nextBeat(timeline,-1); break
       case 'next-beat': nextBeat(timeline,1); break
       case 'sample-again': start('inference',true); break
@@ -455,6 +465,10 @@ document.addEventListener('click', e=>{
     if (button.id === 'labels') state.labels = !state.labels
     if (button.id === 'movement') moving = !moving
     displayMenu(state.skin,state.labels,moving)
+    if(e.detail===0) {
+      const selector = skin!==undefined ? `[data-skin="${skin}"]` : '#'+button.id
+      el('settings').querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
+    }
     redraw()
   }
 })
@@ -498,10 +512,26 @@ document.addEventListener('keydown',e=>{
   if (modal.open || e.metaKey || e.altKey || e.ctrlKey) return
   if (cinema && ['Escape',' '].includes(e.key)) { e.preventDefault(); leave(); return }
   if (e.key === 'Escape') {
-    if (menu) closeMenu()
+    if (menu) closeMenu(true)
     else if (timeline) leave()
     else if (lens.flight) takeControl()
     else go(0)
+    return
+  }
+  if (menu) {
+    const choices=Array.from(el(menu).querySelectorAll<HTMLButtonElement>('button'))
+    const current=choices.indexOf(document.activeElement as HTMLButtonElement)
+    if(e.key==='Tab') {
+      if ((e.shiftKey && current<=0) || (!e.shiftKey && current===choices.length-1)) closeMenu(true)
+      return
+    }
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+      e.preventDefault()
+      const dir = e.key==='ArrowUp' || e.key==='ArrowLeft' ? -1 : 1
+      const index=e.key==='Home' ? 0 : e.key==='End' ? choices.length-1 :
+        current<0 ? 0 : (current+dir+choices.length)%choices.length
+      choices[index].focus()
+    }
     return
   }
   if ((e.target as Element).closest('select,input,textarea,[contenteditable]')) return

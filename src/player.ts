@@ -31,10 +31,10 @@ export function mountPlayer(tl: Timeline) {
   const live = e.model.data === 'live'
   const training = e.mode==='training'
   const story = e.mode==='hello'
-  const label = live ? (story ? 'Live weights · scripted reply' : 'Live model') : e.model.data === 'hypothetical' ? 'Hypothetical · simulated' : 'Simulation'
+  const label = live ? (story ? 'Live weights · scripted reply' : training ? 'Live · step '+(e.step+1) : 'Live model') : e.model.data === 'hypothetical' ? 'Hypothetical · simulated' : 'Simulation'
   el('playback').innerHTML = `<div class="run-top">
     <div class="run-title">
-      <button id="run-model" aria-label="Change model">${e.model.name}${icon('chevron')}</button>
+      <button id="run-model" aria-expanded="false" aria-controls="model-list" aria-label="Change model">${e.model.name}${icon('chevron')}</button>
       <button class="about run-source" data-short="${live ? (story ? "Scripted" : "Live") : "Simulation"}">${label}</button>
     </div>
     <div id="sentence">${promptHtml(e)}<span id="result"></span></div>
@@ -53,7 +53,7 @@ export function mountPlayer(tl: Timeline) {
     </div>
     <div class="cue-actions">
       ${training && live ? '<button id="restore" title="Reset the trained weights">Reset</button>':''}
-      <button id="follow" aria-pressed="${tl.follow}">${icon('focus')}<span>${story ? 'Tour camera' : training ? 'Follow update' : 'Follow token'}</span></button>
+      <button id="follow" aria-label="${story ? 'Tour camera' : training ? 'Follow update' : 'Follow token'}" aria-pressed="${tl.follow}">${icon('focus')}<span>${story ? 'Tour camera' : training ? 'Follow update' : 'Follow token'}</span></button>
       <button id="leave" aria-label="Exit playback" title="Explore freely">${icon('close')}</button>
     </div>
   </div>

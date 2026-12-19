@@ -242,3 +242,4 @@
   #reset { display:none }
   #scale { width: 46%; left: 56% }
 }
+#dive::after { right: 0 !important }
