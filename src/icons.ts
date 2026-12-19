@@ -1,8 +1,10 @@
-const paths: Record<string,string> = {
+const paths: Record<string, string> = {
   compass: '<circle cx="12" cy="12" r="9.25"/><path d="m16.3 7.7-2.6 6-6 2.6 2.6-6z"/>',
   pulse: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
-  cycle: '<path d="M3.5 11a8.5 8.5 0 0 1 14.7-4.8L21 9m0-5v5h-5m4.5 4a8.5 8.5 0 0 1-14.7 4.8L3 15m0 5v-5h5"/>',
-  sliders: '<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/>',
+  cycle:
+    '<path d="M3.5 11a8.5 8.5 0 0 1 14.7-4.8L21 9m0-5v5h-5m4.5 4a8.5 8.5 0 0 1-14.7 4.8L3 15m0 5v-5h5"/>',
+  sliders:
+    '<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/>',
   expand: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/>',
   collapse: '<path d="M4 8h4V4m8 0v4h4m0 8h-4v4M8 20v-4H4"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 1 1 4.25 2.4c-1.22.72-1.45 1.05-1.45 2.1M12 17h.01"/>',
@@ -33,7 +35,8 @@ const paths: Record<string,string> = {
   link: '<path d="M14 4h6v6M20 4l-9 9m0-8H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/>',
 }
 
-export const icon = (key: string) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">${paths[key]}</svg>`
+export const icon = (key: string) =>
+  `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">${paths[key]}</svg>`
 
 export function addIcons(el: Document | HTMLElement = document) {
   for (const placeholder of el.querySelectorAll<HTMLElement>('[data-icon]')) {

@@ -7,3 +7,6 @@ playwright-report/
 test-results/
 .DS_Store
 *.local
+
+# Local tour render
+exports/

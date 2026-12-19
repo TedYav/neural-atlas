@@ -22,8 +22,8 @@ export function glow(ctx: Pen, x: number, y: number, w: number, h: number, c: RG
     const pen = sprite.getContext('2d')!
     const g = pen.createRadialGradient(56, 56, 0, 56, 56, 56)
     g.addColorStop(0, ink(c))
-    g.addColorStop(.26, ink(c, .55))
-    g.addColorStop(.65, ink(c, .12))
+    g.addColorStop(0.26, ink(c, 0.55))
+    g.addColorStop(0.65, ink(c, 0.12))
     g.addColorStop(1, ink(c, 0))
     pen.fillStyle = g
     pen.fillRect(0, 0, 112, 112)
@@ -62,10 +62,10 @@ export function light(ctx: Pen, x: number, y: number, r: number, c: RGB, a = 1) 
     const pen = sprite.getContext('2d')!
     const g = pen.createRadialGradient(48, 48, 0, 48, 48, 48)
     g.addColorStop(0, '#ffffff')
-    g.addColorStop(.055, '#ffffff')
-    g.addColorStop(.11, ink(c, .95))
-    g.addColorStop(.24, ink(c, .44))
-    g.addColorStop(.48, ink(c, .09))
+    g.addColorStop(0.055, '#ffffff')
+    g.addColorStop(0.11, ink(c, 0.95))
+    g.addColorStop(0.24, ink(c, 0.44))
+    g.addColorStop(0.48, ink(c, 0.09))
     g.addColorStop(1, ink(c, 0))
     pen.fillStyle = g
     pen.fillRect(0, 0, 96, 96)

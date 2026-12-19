@@ -1,5 +1,5 @@
-export type Point = { x: number, y: number }
-export type Rect = Point & { w: number, h: number }
+export type Point = { x: number; y: number }
+export type Rect = Point & { w: number; h: number }
 
 export const clamp = (x: number, min = 0, max = 1) => Math.max(min, Math.min(x, max))
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -9,10 +9,18 @@ export const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 export const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
-export const inset = (r: Rect, x: number, y = x): Rect =>
-  ({ x: r.x + x, y: r.y + y, w: r.w - 2 * x, h: r.h - 2 * y })
-export const sub = (r: Rect, x: number, y: number, w: number, h: number): Rect =>
-  ({ x: r.x + r.w * x, y: r.y + r.h * y, w: r.w * w, h: r.h * h })
+export const inset = (r: Rect, x: number, y = x): Rect => ({
+  x: r.x + x,
+  y: r.y + y,
+  w: r.w - 2 * x,
+  h: r.h - 2 * y,
+})
+export const sub = (r: Rect, x: number, y: number, w: number, h: number): Rect => ({
+  x: r.x + r.w * x,
+  y: r.y + r.h * y,
+  w: r.w * w,
+  h: r.h * h,
+})
 
 export function distanceToRect(x: number, y: number, r: Rect) {
   return Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h))

@@ -9,14 +9,14 @@ interface Handlers {
   requestFrame(): void
 }
 
-const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x, a.y-b.y)
-const midpoint = (a: Point, b: Point) => ({ x: (a.x+b.x)/2, y: (a.y+b.y)/2 })
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
 /** Only the canvas owns touch gestures. The controls retain normal browser behavior. */
 export class Gestures {
   private h: Handlers
   private amount = 0
-  private at = {x:0,y:0}
+  private at = { x: 0, y: 0 }
   private lastTime = 0
   private previous = 0
 
@@ -29,7 +29,7 @@ export class Gestures {
     }
     let origin: Point | undefined
     let moved = false
-    canvas.addEventListener('pointerdown', e => {
+    canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return
       this.clear()
       h.stopMotion()
@@ -42,7 +42,7 @@ export class Gestures {
       } else moved = true
       fingers.set(e.pointerId, pt)
     })
-    canvas.addEventListener('pointermove', e => {
+    canvas.addEventListener('pointermove', (e) => {
       const pos = local(e)
       const last = fingers.get(e.pointerId)
       if (!last) {
@@ -59,7 +59,7 @@ export class Gestures {
         const b = midpoint(pos, other)
         h.pan(b.x - a.x, b.y - a.y)
         const d0 = distance(last, other)
-        if (d0 >= 4) h.zoom(clamp(distance(pos, other) / d0, .45, 2.2), b)
+        if (d0 >= 4) h.zoom(clamp(distance(pos, other) / d0, 0.45, 2.2), b)
       }
       fingers.set(e.pointerId, pos)
     })
@@ -73,27 +73,34 @@ export class Gestures {
     canvas.addEventListener('pointercancel', release)
     canvas.addEventListener('lostpointercapture', release)
     canvas.addEventListener('pointerleave', () => h.hover())
-    canvas.addEventListener('wheel', e => {
-      e.preventDefault()
-      h.stopMotion()
-      h.hover()
-      this.at = local(e)
-      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 600 : 1
-      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.4) {
-        h.pan(-e.deltaX * scale, -e.deltaY * scale)
-        return
-      }
-      const delta = clamp(-e.deltaY * scale * (e.ctrlKey ? .011 : .0036), -1.1, 1.1)
-      if (this.amount * delta < 0) this.amount = 0
-      this.amount = clamp(this.amount + delta, -2.2, 2.2)
-      this.lastTime = performance.now()
-      h.requestFrame()
-    }, {passive:false})
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault()
+        h.stopMotion()
+        h.hover()
+        this.at = local(e)
+        const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 600 : 1
+        if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.4) {
+          h.pan(-e.deltaX * scale, -e.deltaY * scale)
+          return
+        }
+        const delta = clamp(-e.deltaY * scale * (e.ctrlKey ? 0.011 : 0.0036), -1.1, 1.1)
+        if (this.amount * delta < 0) this.amount = 0
+        this.amount = clamp(this.amount + delta, -2.2, 2.2)
+        this.lastTime = performance.now()
+        h.requestFrame()
+      },
+      { passive: false },
+    )
 
     // Safari delivers native trackpad pinches as gesture events.
     let scale = 1
-    canvas.addEventListener('gesturestart', e => { e.preventDefault(); scale = 1 })
-    canvas.addEventListener('gesturechange', e => {
+    canvas.addEventListener('gesturestart', (e) => {
+      e.preventDefault()
+      scale = 1
+    })
+    canvas.addEventListener('gesturechange', (e) => {
       e.preventDefault()
       if (fingers.size >= 2) return
       const event = e as MouseEvent & { scale: number }
@@ -103,14 +110,20 @@ export class Gestures {
       scale = event.scale
     })
   }
-  get active() { return this.amount !== 0 }
-  clear() { this.amount = 0 }
+  get active() {
+    return this.amount !== 0
+  }
+  clear() {
+    this.amount = 0
+  }
   tick(now: number) {
     if (!this.amount) return
     const dt = clamp(now - this.previous, 8, 36)
     this.previous = now
-    const step = (Math.abs(this.amount) < .001 || now - this.lastTime > 250) ?
-      this.amount : this.amount * (1 - Math.exp(-dt / 48))
+    const step =
+      Math.abs(this.amount) < 0.001 || now - this.lastTime > 250
+        ? this.amount
+        : this.amount * (1 - Math.exp(-dt / 48))
     this.amount -= step
     this.h.zoom(Math.exp(step), this.at)
   }
@@ -125,42 +138,46 @@ export function bindRuler(element: HTMLElement, scrub: (t: number) => void, rele
   let consumed = false
   const set = (x: number) => {
     const r = element.getBoundingClientRect()
-    scrub(clamp((x-r.left)/r.width))
+    scrub(clamp((x - r.left) / r.width))
   }
-  element.addEventListener('pointerdown',e=>{
-    if (e.button!==0 || !e.isPrimary) return
-    id=e.pointerId
-    start=e.clientX
-    consumed=false
-    dragging=!(e.target as Element).closest('button')
+  element.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !e.isPrimary) return
+    id = e.pointerId
+    start = e.clientX
+    consumed = false
+    dragging = !(e.target as Element).closest('button')
     if (dragging) {
       element.setPointerCapture(id)
       set(start)
     }
   })
-  element.addEventListener('pointermove',e=>{
-    if (e.pointerId!==id) return
-    if (!dragging && Math.abs(e.clientX-start)>4) {
+  element.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return
+    if (!dragging && Math.abs(e.clientX - start) > 4) {
       element.setPointerCapture(id)
-      dragging=true
+      dragging = true
     }
     if (dragging) set(e.clientX)
   })
   const stop = (e: PointerEvent) => {
-    if (e.pointerId!==id) return
+    if (e.pointerId !== id) return
     if (dragging) {
-      consumed=true
+      consumed = true
       release()
     }
-    id=undefined
-    dragging=false
+    id = undefined
+    dragging = false
   }
-  window.addEventListener('pointerup',stop)
-  window.addEventListener('pointercancel',stop)
-  element.addEventListener('click',e=>{
-    if (consumed && e.detail) {
-      e.stopPropagation()
-      consumed=false
-    }
-  },true)
+  window.addEventListener('pointerup', stop)
+  window.addEventListener('pointercancel', stop)
+  element.addEventListener(
+    'click',
+    (e) => {
+      if (consumed && e.detail) {
+        e.stopPropagation()
+        consumed = false
+      }
+    },
+    true,
+  )
 }

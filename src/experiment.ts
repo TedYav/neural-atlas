@@ -2,7 +2,16 @@ import { into, isEmbedding, isNorm, sampleWeight, type Path, type Tensor } from 
 import { clamp, lerp, noise } from './math.ts'
 import { counts, vocabulary, type Model } from './models.ts'
 import type { Lens } from './navigate.ts'
-import { decoder, evaluate, examples, learn, predict, tensorKey, trainingStep, type Result } from './pocket.ts'
+import {
+  decoder,
+  evaluate,
+  examples,
+  learn,
+  predict,
+  tensorKey,
+  trainingStep,
+  type Result,
+} from './pocket.ts'
 
 export type Mode = 'inference' | 'training' | 'hello'
 export interface Prediction {
@@ -25,34 +34,42 @@ export interface Reading {
 }
 export type Inspect = (t: Tensor, address: number) => Reading
 
-const ordered = (r: Result): Prediction[] => vocabulary
-  .map((token,i)=>({token, probability:r.probabilities[i]}))
-  .sort((a,b)=>b.probability-a.probability)
+const ordered = (r: Result): Prediction[] =>
+  vocabulary
+    .map((token, i) => ({ token, probability: r.probabilities[i] }))
+    .sort((a, b) => b.probability - a.probability)
 
 /** A small top-k sampler. Keep the same choice across seeks within a run. */
 export function sampleTop3(choices: Prediction[], draw: number) {
-  const top = choices.slice(0,3)
-  let threshold = draw * top.reduce((total,item)=>total+item.probability,0)
+  const top = choices.slice(0, 3)
+  let threshold = draw * top.reduce((total, item) => total + item.probability, 0)
   for (const item of top) {
     threshold -= item.probability
-    if (threshold<0) return item.token
+    if (threshold < 0) return item.token
   }
   return top.at(-1)!.token
 }
 
 const alternatives = [
-  ['Hello', 'Hey'], ['clear','dark'], ['wet','tall'], ['purr','hello'],
-  ['hello','bark'], ['cold','deep'], ['dark','hot'], ['cold','clear'], ['warm','hot'],
+  ['Hello', 'Hey'],
+  ['clear', 'dark'],
+  ['wet', 'tall'],
+  ['purr', 'hello'],
+  ['hello', 'bark'],
+  ['cold', 'deep'],
+  ['dark', 'hot'],
+  ['cold', 'clear'],
+  ['warm', 'hot'],
 ]
 
 function illustrativeChoices(example: number, token: number, expected: string, step: number) {
   const secondary = token === 0 ? alternatives[example] : expected === '!' ? ['.', ' there'] : ['!', ',']
-  const p = token === 0 ? (example ? .58 : .64) : .83
-  const rest = (1-p) * .78**step
+  const p = token === 0 ? (example ? 0.58 : 0.64) : 0.83
+  const rest = (1 - p) * 0.78 ** step
   return [
-    { token:expected, probability:1-rest },
-    { token:secondary[0], probability:rest*.53 },
-    { token:secondary[1], probability:rest*.26 },
+    { token: expected, probability: 1 - rest },
+    { token: secondary[0], probability: rest * 0.53 },
+    { token: secondary[1], probability: rest * 0.26 },
   ]
 }
 
@@ -65,16 +82,21 @@ export type AttentionAt = (layer: number, head: number) => AttentionSample
 
 /** Match the selected query head to the last position of the last visit to
  * this block. The illustrated models only get normalized example shares. */
-function attentionSample(tokens: string[], result: Result | undefined, layer: number, head: number): AttentionSample {
+function attentionSample(
+  tokens: string[],
+  result: Result | undefined,
+  layer: number,
+  head: number,
+): AttentionSample {
   if (result) {
-    const visit = result.attention.length - result.attention.length/result.loops + layer - 1
-    return {tokens, shares: Array.from(result.attention[visit][head].weights), live:true}
+    const visit = result.attention.length - result.attention.length / result.loops + layer - 1
+    return { tokens, shares: Array.from(result.attention[visit][head].weights), live: true }
   }
-  const seed = 329*layer + head*57 + tokens.length*137
-  const salient = head%3===1 ? Math.max(0,tokens.length-2) : (layer+head)%tokens.length
-  const raw = tokens.map((_,i)=>.085+.26*noise(seed+i)+(i===salient?.63:0))
-  const total = raw.reduce((a,b)=>a+b,0)
-  return {tokens, shares:raw.map(p=>p/total), live:false}
+  const seed = 329 * layer + head * 57 + tokens.length * 137
+  const salient = head % 3 === 1 ? Math.max(0, tokens.length - 2) : (layer + head) % tokens.length
+  const raw = tokens.map((_, i) => 0.085 + 0.26 * noise(seed + i) + (i === salient ? 0.63 : 0))
+  const total = raw.reduce((a, b) => a + b, 0)
+  return { tokens, shares: raw.map((p) => p / total), live: false }
 }
 
 /** Session state is local to each model. A training replay takes a snapshot of
@@ -101,53 +123,54 @@ export class Lab {
     this.refresh()
   }
   refresh() {
-    if (this.weights) this.active = predict(this.weights,examples[this.example].prompt,this.loops)
+    if (this.weights) this.active = predict(this.weights, examples[this.example].prompt, this.loops)
   }
   value = (t: Tensor, i: number) => {
     if (this.weights) return this.weights[i]
-    return sampleWeight(this.model,t,i)
+    return sampleWeight(this.model, t, i)
   }
-  inspect: Inspect = (t,i) => read(t,i,this.value(t,i), this.active)
-  attention: AttentionAt = (layer,head) => attentionSample(examples[this.example].prompt,this.active,layer,head)
+  inspect: Inspect = (t, i) => read(t, i, this.value(t, i), this.active)
+  attention: AttentionAt = (layer, head) =>
+    attentionSample(examples[this.example].prompt, this.active, layer, head)
 }
 
 function read(t: Tensor, address: number, value: number, active?: Result): Reading {
-  const row = Math.floor((address-t.start)/t.cols)
-  const col = (address-t.start)%t.cols
-  const bias = t.bias && col === t.cols-1
+  const row = Math.floor((address - t.start) / t.cols)
+  const col = (address - t.start) % t.cols
+  const bias = t.bias && col === t.cols - 1
   if (isEmbedding(t.kind) || isNorm(t.kind)) return { value }
   const a = active?.trace.get(tensorKey(t))
-  const signal = bias ? 1 : a ? a.input[col] : (noise(col + 8867) - .5) * 3
+  const signal = bias ? 1 : a ? a.input[col] : (noise(col + 8867) - 0.5) * 3
   const output = a?.output[row]
-  return {value,signal,output}
+  return { value, signal, output }
 }
 
 function focusPath(lens: Lens, block: number, mode: Mode, gradients?: Float64Array, expert = 0) {
   const root = lens.plate(block)
   const [attn, feed] = root.children
-  if (mode === 'inference') return [root,...into(attn)]
+  if (mode === 'inference') return [root, ...into(attn)]
   if (mode === 'hello') {
     // With a single key, the first token's attention is exactly 1 regardless
     // of its query. Follow the value projection that actually carries content.
     const family = lens.model.heads === lens.model.kv ? 'head' : 'kv'
-    const groups = attn.children.filter(n=>n.role === family)
-    const part = groups[Math.floor(groups.length * .38)]
-    const value = part.children.find(n=>n.tensor?.kind === 'value')!
-    return [root,attn,part,...into(value)]
+    const groups = attn.children.filter((n) => n.role === family)
+    const part = groups[Math.floor(groups.length * 0.38)]
+    const value = part.children.find((n) => n.tensor?.kind === 'value')!
+    return [root, attn, part, ...into(value)]
   }
-  const head: Path = [root,feed]
-  if (lens.model.experts > 1) head.push(feed.children[2+expert])
+  const head: Path = [root, feed]
+  if (lens.model.experts > 1) head.push(feed.children[2 + expert])
   const parts = head.at(-1)!.children
-  const linear = parts.find(t=>t.tensor?.kind==='up')!
+  const linear = parts.find((t) => t.tensor?.kind === 'up')!
   if (!gradients) return head.concat(into(linear))
   // Pick a weight with a visible gradient, excluding the bias column.
   const { start, count, tensor } = linear
   let top = 0
-  for (let i=1; i<count;i++) {
-    if (tensor!.bias && (i+1) % tensor!.cols === 0) continue
-    if (Math.abs(gradients[start+i]) > Math.abs(gradients[start+top])) top = i
+  for (let i = 1; i < count; i++) {
+    if (tensor!.bias && (i + 1) % tensor!.cols === 0) continue
+    if (Math.abs(gradients[start + i]) > Math.abs(gradients[start + top])) top = i
   }
-  return head.concat(into(linear,Math.floor(top/tensor!.cols),top%tensor!.cols))
+  return head.concat(into(linear, Math.floor(top / tensor!.cols), top % tensor!.cols))
 }
 
 export class Experiment {
@@ -165,7 +188,7 @@ export class Experiment {
   update = 0
   loss = 0
   nextLoss = 0
-  rate = .025
+  rate = 0.025
   private original?: Float64Array
   private next?: Float64Array
   private after?: Result
@@ -184,24 +207,29 @@ export class Experiment {
     this.example = mode === 'hello' ? 0 : lab.example
     this.loops = mode === 'hello' ? 1 : lab.loops
     this.original = lab.weights
-    const {prompt,reply} = examples[this.example]
+    const { prompt, reply } = examples[this.example]
     this.passes = []
     const context = [...prompt]
     const training = mode === 'training'
-    const append = this.original && decoder(this.original,this.loops)
-    for (let i=0;i<(training ? 1 : 2);i++) {
+    const append = this.original && decoder(this.original, this.loops)
+    for (let i = 0; i < (training ? 1 : 2); i++) {
       const w = this.original
-      const result = w && (training ? evaluate(w,context,reply[i],this.loops) : append!(i===0 ? context : context.slice(-1)))
-      const choices = result ? ordered(result) : illustrativeChoices(this.example,i,reply[i],0)
+      const result =
+        w &&
+        (training
+          ? evaluate(w, context, reply[i], this.loops)
+          : append!(i === 0 ? context : context.slice(-1)))
+      const choices = result ? ordered(result) : illustrativeChoices(this.example, i, reply[i], 0)
       // The tour illustrates a fixed exchange. Inference defaults to greedy decoding.
-      const selected = mode === 'hello' ? reply[i] : this.sampling ? sampleTop3(choices,sample!()) : choices[0].token
-      this.passes.push({ context:[...context], selected, choices, result })
+      const selected =
+        mode === 'hello' ? reply[i] : this.sampling ? sampleTop3(choices, sample!()) : choices[0].token
+      this.passes.push({ context: [...context], selected, choices, result })
       context.push(selected)
     }
     const before = this.passes[0].result
     if (training) {
       if (this.original && before) {
-        const result = trainingStep(this.original,before)
+        const result = trainingStep(this.original, before)
         this.next = result.next
         this.after = result.after
         this.loss = before.loss
@@ -209,23 +237,34 @@ export class Experiment {
         this.rate = result.rate
       } else {
         this.loss = -Math.log(this.passes[0].choices[0].probability)
-        this.nextLoss = -Math.log(illustrativeChoices(this.example,0,reply[0],1)[0].probability)
+        this.nextLoss = -Math.log(illustrativeChoices(this.example, 0, reply[0], 1)[0].probability)
       }
     }
     this.path = focusPath(lens, this.block, mode, before?.gradients, this.experts(this.block)[0])
   }
 
-  attention: AttentionAt = (layer,head) => attentionSample(this.pass.context,this.active,layer,head)
-  get pass() { return this.passes[this.token] }
-  get target() { return examples[this.example].reply[0] }
-  get focus() { return this.path.at(-1)! }
-  get active() { return this.update === 1 && this.after ? this.after : this.pass.result }
+  attention: AttentionAt = (layer, head) => attentionSample(this.pass.context, this.active, layer, head)
+  get pass() {
+    return this.passes[this.token]
+  }
+  get target() {
+    return examples[this.example].reply[0]
+  }
+  get focus() {
+    return this.path.at(-1)!
+  }
+  get active() {
+    return this.update === 1 && this.after ? this.after : this.pass.result
+  }
 
   /** Each token takes its own deterministic, illustrative route. */
   experts(layer: number) {
     const count = this.model.experts
-    const first = Math.floor(noise(layer*347 + this.example*163 + 517) * count)
-    return Array.from({length:this.model.active},(_,i)=>(first+this.token*3+i*(count/2+1))%count)
+    const first = Math.floor(noise(layer * 347 + this.example * 163 + 517) * count)
+    return Array.from(
+      { length: this.model.active },
+      (_, i) => (first + this.token * 3 + i * (count / 2 + 1)) % count,
+    )
   }
   route = (layer: number, i: number) => this.experts(layer).includes(i)
 
@@ -234,36 +273,36 @@ export class Experiment {
     if (m.experts === 1) return true
     const c = this.sizes
     const local = address - c.embedding
-    if (local<0 || local>=m.layers*c.layer) return true
-    const inExperts = local % c.layer - (c.layer - m.experts*c.expert)
-    return inExperts<0 || this.route(1+Math.floor(local/c.layer), Math.floor(inExperts/c.expert))
+    if (local < 0 || local >= m.layers * c.layer) return true
+    const inExperts = (local % c.layer) - (c.layer - m.experts * c.expert)
+    return inExperts < 0 || this.route(1 + Math.floor(local / c.layer), Math.floor(inExperts / c.expert))
   }
 
   gradient(t: Tensor, i: number) {
     if (this.original) return this.passes[0].result!.gradients[i]
     if (!this.activeParameter(i)) return 0
-    return (noise(i+222137) - .5) * 12 / Math.sqrt(t.cols)
+    return ((noise(i + 222137) - 0.5) * 12) / Math.sqrt(t.cols)
   }
 
   value = (t: Tensor, i: number): number => {
-    const x = this.original ? this.original[i] : sampleWeight(this.model,t,i)
+    const x = this.original ? this.original[i] : sampleWeight(this.model, t, i)
     if (!this.update) return x
-    const next = this.next ? this.next[i] : x - this.rate * this.gradient(t,i)
-    return lerp(x,next,this.update)
+    const next = this.next ? this.next[i] : x - this.rate * this.gradient(t, i)
+    return lerp(x, next, this.update)
   }
 
-  inspect: Inspect = (t,i) => {
-    const reading = read(t,i,this.value(t,i),this.active)
-    if (this.mode === 'training') reading.gradient = this.gradient(t,i)
+  inspect: Inspect = (t, i) => {
+    const reading = read(t, i, this.value(t, i), this.active)
+    if (this.mode === 'training') reading.gradient = this.gradient(t, i)
     return reading
   }
 
   get weightChange() {
     const { start, tensor } = this.focus
-    const old = this.original ? this.original[start] : sampleWeight(this.model,tensor!,start)
-    const gradient = this.gradient(tensor!,start)
-    const updated = old - this.rate*gradient
-    return {old,updated,gradient,current:lerp(old,updated,clamp(this.update))}
+    const old = this.original ? this.original[start] : sampleWeight(this.model, tensor!, start)
+    const gradient = this.gradient(tensor!, start)
+    const updated = old - this.rate * gradient
+    return { old, updated, gradient, current: lerp(old, updated, clamp(this.update)) }
   }
 
   commit() {

@@ -5,7 +5,7 @@ import { counts, helloWork, type Model } from './models.ts'
 import type { Lens } from './navigate.ts'
 import { signed } from './draw/details.ts'
 
-const matrixCopy: Record<TensorKind,string> = {
+const matrixCopy: Record<TensorKind, string> = {
   tokens: 'Each row gives one token its starting list of numbers.',
   positions: 'Add this row to a token to mark its place in the sentence.',
   query: 'A query is what this token looks for. Compare it with keys to decide where to pay attention.',
@@ -24,41 +24,55 @@ const matrixCopy: Record<TensorKind,string> = {
 
 export function explanation(m: Model, r: Region) {
   switch (r.role) {
-    case 'input': return m.positions ? 'Turn each piece of text into numbers, then add a signal for its position.' :
-      'Look up a list of numbers for each token. Position will enter later, in attention.'
-    case 'output': return m.tied ? 'Normalize the result and reuse the embedding table to score every possible next token.' :
-      'Normalize the result and score every possible next token.'
-    case 'layer': return 'Hover or tap a head to see which tokens it draws on. The brighter the arc, the stronger the attention.'
-    case 'attention': return 'Attention heads work in parallel. Each mixes information from the current token and earlier tokens.'
-    case 'feed': return m.experts > 1 ?
-      `Only ${m.active} of these ${m.experts} experts process a given token. The router blends their answers.` :
-      'A small network inside the block transforms each token separately, then adds its update back.'
-    case 'head': return m.heads !== m.kv ?
-      `This head asks its own question. It shares a set of keys and values with ${m.heads / m.kv - 1} other heads.` :
-      'A query looks for matching keys. The better the match, the more of that token’s value passes through.'
-    case 'kv': return `A group of ${m.heads / m.kv} heads shares these keys and values. Each head still has its own query.`
-    case 'expert': return `One of ${m.experts} specialist networks. A router chooses ${m.active} for each token in this block.`
-    case 'matrix': return matrixCopy[r.tensor!.kind]
+    case 'input':
+      return m.positions
+        ? 'Turn each piece of text into numbers, then add a signal for its position.'
+        : 'Look up a list of numbers for each token. Position will enter later, in attention.'
+    case 'output':
+      return m.tied
+        ? 'Normalize the result and reuse the embedding table to score every possible next token.'
+        : 'Normalize the result and score every possible next token.'
+    case 'layer':
+      return 'Hover or tap a head to see which tokens it draws on. The brighter the arc, the stronger the attention.'
+    case 'attention':
+      return 'Attention heads work in parallel. Each mixes information from the current token and earlier tokens.'
+    case 'feed':
+      return m.experts > 1
+        ? `Only ${m.active} of these ${m.experts} experts process a given token. The router blends their answers.`
+        : 'A small network inside the block transforms each token separately, then adds its update back.'
+    case 'head':
+      return m.heads !== m.kv
+        ? `This head asks its own question. It shares a set of keys and values with ${m.heads / m.kv - 1} other heads.`
+        : 'A query looks for matching keys. The better the match, the more of that token’s value passes through.'
+    case 'kv':
+      return `A group of ${m.heads / m.kv} heads shares these keys and values. Each head still has its own query.`
+    case 'expert':
+      return `One of ${m.experts} specialist networks. A router chooses ${m.active} for each token in this block.`
+    case 'matrix':
+      return matrixCopy[r.tensor!.kind]
     case 'unit': {
       const kind = r.tensor!.kind
       if (isNorm(kind)) return 'One learned number for each feature in the token vector.'
-      if (isEmbedding(kind)) return 'One row of the lookup table. Zoom into the colored dots to read the stored numbers.'
-      if (kind === 'logits') return 'Multiply the final token vector by these weights and add the products to get one score.'
+      if (isEmbedding(kind))
+        return 'One row of the lookup table. Zoom into the colored dots to read the stored numbers.'
+      if (kind === 'logits')
+        return 'Multiply the final token vector by these weights and add the products to get one score.'
       return `Multiply each input by its weight, then add the results${r.tensor!.bias ? ' and a bias' : ''}. Zoom into the dots to read the numbers.`
     }
-    case 'weight': return 'One learned number among ' + full(counts(m).total) + '.'
+    case 'weight':
+      return 'One learned number among ' + full(counts(m).total) + '.'
   }
 }
 
-export const dataName = (m: Model) => m.data === 'live' ? 'Live model' :
-  m.data === 'hypothetical' ? 'Hypothetical model' : 'Simulated weights'
+export const dataName = (m: Model) =>
+  m.data === 'live' ? 'Live model' : m.data === 'hypothetical' ? 'Hypothetical model' : 'Simulated weights'
 
 export function modelInfo(m: Model) {
   const c = counts(m)
   const total = (n: number) => full(n)
   const rows = [
     ['Unique parameters', total(c.total)],
-    [m.positions?'Token & position tables':'Token table', total(c.embedding)],
+    [m.positions ? 'Token & position tables' : 'Token table', total(c.embedding)],
     [`${m.layers} blocks × ${total(c.layer)}`, total(c.layer * m.layers)],
     [m.tied ? 'Final norm · shared output table' : 'Final norm & output table', total(c.output)],
     ['Numbers per token', total(m.width)],
@@ -67,18 +81,27 @@ export function modelInfo(m: Model) {
   ]
   return `<p class="eyebrow">${m.maker}${m.year ? ' · ' + m.year : ''}</p>
     <h2>${m.name}</h2><p>${m.description}</p>
-    <dl class="facts">${rows.map(([key,val])=>`<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
-    ${m.experts > 1 ? `<h3>${short(c.active)} active per token</h3>
-      <p>About ${(100*c.active/c.total).toFixed(1)}% of the model is active for a single token. A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. The input lookup uses only the requested rows.</p>` : ''}
+    <dl class="facts">${rows.map(([key, val]) => `<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
+    ${
+      m.experts > 1
+        ? `<h3>${short(c.active)} active per token</h3>
+      <p>About ${((100 * c.active) / c.total).toFixed(1)}% of the model is active for a single token. A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. The input lookup uses only the requested rows.</p>`
+        : ''
+    }
     <h3>How much work goes into “Hi!”?</h3>
     <p>For this one-token greeting and two-token reply, the illustrated architecture uses ${full(helloWork(m))} multiplications in its matrix operations. That counts the attention projections, scores and weighted values, feedforward layers, any router and selected experts, and the vocabulary scores.</p>
     <p>We count one pass for “hello” and one for “Hi”, reusing earlier keys and values. This is an arithmetic count for the pictured layout. It excludes operations such as normalization, activations and sampling. A real chat may also include instructions, formatting and a longer history.</p>
     <h3>Reading this map</h3>
-    <p>${m.data === 'live' ? 'This small model runs in the browser. The numbers at the deepest level are its actual parameters.' :
-    (m.data === 'illustrated' ? 'The dimensions follow the published architecture. ' : 'The dimensions are hypothetical. ') +
-    'Scalar values are generated from stable addresses. Routes, signals and predictions are illustrations. No trained checkpoint is loaded.'}</p>
+    <p>${
+      m.data === 'live'
+        ? 'This small model runs in the browser. The numbers at the deepest level are its actual parameters.'
+        : (m.data === 'illustrated'
+            ? 'The dimensions follow the published architecture. '
+            : 'The dimensions are hypothetical. ') +
+          'Scalar values are generated from stable addresses. Routes, signals and predictions are illustrations. No trained checkpoint is loaded.'
+    }</p>
     <p>Sheets show successive stages. Spacing favors readability. Dots and strands stand for groups until you reach individual numbers. The zoom factor measures horizontal magnification relative to the whole map. Once a sheet faces you, the frame count includes each parameter whose center lies inside the canvas, even behind the controls.</p>
-    ${m.sources.length ? `<h3>Sources</h3>${m.sources.map(([title,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ${icon('link')}</a>`).join('')}` : ''}`
+    ${m.sources.length ? `<h3>Sources</h3>${m.sources.map(([title, url]) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ${icon('link')}</a>`).join('')}` : ''}`
 }
 
 export function helpContent() {
@@ -115,10 +138,13 @@ export function readout(lens: Lens, { signal = 0, value, output }: import('./exp
     text = `<span>${isNorm(t.kind) ? 'Normalization parameter' : 'Embedding entry'}</span>${scalar}`
   } else {
     text = `<span class="term"><small>Input</small>${signed(signal, 4)}</span><span>×</span>
-      <span class="term"><small>Weight</small>${scalar}</span><span>=</span><span class="term"><small>Contribution</small>${signed(signal*value, 6)}</span>`
+      <span class="term"><small>Weight</small>${scalar}</span><span>=</span><span class="term"><small>Contribution</small>${signed(signal * value, 6)}</span>`
   }
-  const sum = output === undefined ? '' : `<div class="address">Full row sum${t.bias ? ' with bias' : ''} · ${signed(output,6)}</div>`
+  const sum =
+    output === undefined
+      ? ''
+      : `<div class="address">Full row sum${t.bias ? ' with bias' : ''} · ${signed(output, 6)}</div>`
   return `<div class="equation">${text}</div>${sum}
     <div class="address">${dataName(model)} · Parameter ${full(r.start + 1)} of ${full(counts(model).total)}</div>
-    <button class="try-weight">${icon('sliders')}${model.data==='live' ? 'Try changing this weight' : 'Try a real weight in Pocket GPT'}</button>`
+    <button class="try-weight">${icon('sliders')}${model.data === 'live' ? 'Try changing this weight' : 'Try a real weight in Pocket GPT'}</button>`
 }

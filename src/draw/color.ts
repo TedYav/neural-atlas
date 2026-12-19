@@ -15,7 +15,7 @@ export const rgb = (hex: string): RGB => {
 export function blend(a: RGB, b: RGB, t: number): RGB {
   return [Math.round(lerp(a[0], b[0], t)), Math.round(lerp(a[1], b[1], t)), Math.round(lerp(a[2], b[2], t))]
 }
-export const tint = (a: RGB, t: number) => blend(a, [255,255,255], t)
+export const tint = (a: RGB, t: number) => blend(a, [255, 255, 255], t)
 export const ink = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
 export function colorAt(skin: number, t: number) {
   const stops = palettes[skin].colors

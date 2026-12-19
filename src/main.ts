@@ -25,12 +25,17 @@ const stage = el('stage')
 const canvas = el('flow') as HTMLCanvasElement
 const modal = el('modal') as HTMLDialogElement
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const measure = () => ({ w: stage.clientWidth, h: stage.clientHeight, dpr: Math.min(2, devicePixelRatio), playback: el('app').classList.contains('playing') })
+const measure = () => ({
+  w: stage.clientWidth,
+  h: stage.clientHeight,
+  dpr: Math.min(2, devicePixelRatio),
+  playback: el('app').classList.contains('playing'),
+})
 let lens = new Lens(gpt, measure())
-let scene = new Scene(lens.view,0)
+let scene = new Scene(lens.view, 0)
 const labs = new Map<Model, Lab>()
 function labFor(m: Model) {
-  if (!labs.has(m)) labs.set(m,new Lab(m))
+  if (!labs.has(m)) labs.set(m, new Lab(m))
   return labs.get(m)!
 }
 let lab = labFor(lens.model)
@@ -52,8 +57,8 @@ const state: Contents = {
   skin: 0,
   labels: true,
   value: lab.value,
-  inspect:lab.inspect,
-  attention:lab.attention,
+  inspect: lab.inspect,
+  attention: lab.attention,
 }
 
 function request() {
@@ -69,11 +74,11 @@ function frame(now: number) {
   gestures.tick(now)
   if (lens.tick(now)) dirty = true
   const flight = !!lens.flight && lens.flight.pause === undefined
-  const dt = last ? clamp((now-last) / 1000,0,.5) : 0
+  const dt = last ? clamp((now - last) / 1000, 0, 0.5) : 0
   const animate = !!timeline?.playing || cinema || flight || gestures.active
-  if (dirty || overlayDirty || quick || animate || dt >= .03) {
+  if (dirty || overlayDirty || quick || animate || dt >= 0.03) {
     last = now
-    if (moving) seconds += Math.min(.09,dt)
+    if (moving) seconds += Math.min(0.09, dt)
     let tracking = false
     if (timeline) {
       const { e } = timeline
@@ -87,10 +92,10 @@ function frame(now: number) {
         if (c.x !== lens.cam.x || c.y !== lens.cam.y || c.zoom !== lens.cam.zoom) dirty = true
         lens.cam = c
       }
-      updatePlayer(timeline,lens)
+      updatePlayer(timeline, lens)
     } else if (cinema) {
       driftTime += dt
-      const { cam, path } = drift(lens,driftTime)
+      const { cam, path } = drift(lens, driftTime)
       if (cam.zoom !== lens.cam.zoom || dirty) {
         lens.select(path)
         lens.cam = cam
@@ -99,49 +104,51 @@ function frame(now: number) {
     }
     const active = gestures.active || flight || tracking || scrubbing
     if (dirty || (quick && !active)) {
-      scene.draw(lens,state,active)
-      hud.update(lens,state,cinema || !!timeline,!!timeline)
+      scene.draw(lens, state, active)
+      hud.update(lens, state, cinema || !!timeline, !!timeline)
       dirty = false
       quick = active
     }
-    scene.animate(lens,state,timeline?.time ?? seconds,timeline?.motion)
+    scene.animate(lens, state, timeline?.time ?? seconds, timeline?.motion)
     overlayDirty = false
   }
   if (animate || (moving && !timeline) || quick) request()
 }
 
 function menuTrigger() {
-  return el(menu==='settings' ? 'display' : timeline ? 'run-model' : 'model')
+  return el(menu === 'settings' ? 'display' : timeline ? 'run-model' : 'model')
 }
-function closeMenu(restoreFocus=false) {
+function closeMenu(restoreFocus = false) {
   if (!menu) return
   el(menu).hidden = true
-  menuTrigger().setAttribute('aria-expanded','false')
-  if (restoreFocus) menuTrigger().focus({preventScroll:true})
+  menuTrigger().setAttribute('aria-expanded', 'false')
+  if (restoreFocus) menuTrigger().focus({ preventScroll: true })
   menu = ''
 }
-function popover(id: 'model-list' | 'settings', keyboard=false) {
+function popover(id: 'model-list' | 'settings', keyboard = false) {
   const was = menu
   closeMenu()
   hover()
   if (was === id) return
   menu = id
-  if (menu === 'settings') displayMenu(state.skin,state.labels,moving)
+  if (menu === 'settings') displayMenu(state.skin, state.labels, moving)
   el(id).hidden = false
-  menuTrigger().setAttribute('aria-expanded','true')
-  if (keyboard) el(id).querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({preventScroll:true})
+  menuTrigger().setAttribute('aria-expanded', 'true')
+  if (keyboard) el(id).querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
 }
 
 function openInfo(about: boolean) {
   closeMenu()
   hover()
-  modal.innerHTML = `<button class="close" aria-label="Close">${icon('close')}</button>` + (about ? modelInfo(lens.model) : helpContent())
-  modal.setAttribute('aria-label',about ? 'Model details' : 'How to explore')
+  modal.innerHTML =
+    `<button class="close" aria-label="Close">${icon('close')}</button>` +
+    (about ? modelInfo(lens.model) : helpContent())
+  modal.setAttribute('aria-label', about ? 'Model details' : 'How to explore')
   if (!about) {
     const licenses = document.createElement('details')
     licenses.className = 'terms licenses'
     licenses.innerHTML = '<summary>Font licenses</summary><pre></pre>'
-    licenses.querySelector('pre')!.textContent = interLicense+'\n'+plexLicense
+    licenses.querySelector('pre')!.textContent = interLicense + '\n' + plexLicense
     modal.append(licenses)
   }
   modal.showModal()
@@ -149,12 +156,12 @@ function openInfo(about: boolean) {
 }
 
 function hover(pos?: Point) {
-  const target = pos && !menu && !cinema && !lens.flight ? targetAt(lens,pos) : undefined
+  const target = pos && !menu && !cinema && !lens.flight ? targetAt(lens, pos) : undefined
   canvas.style.cursor = target ? 'pointer' : ''
   if (state.highlight === target && !target) return
   state.highlight = target
   overlayDirty = true
-  hud.hint(lens,state.labels && !timeline ? target : undefined,pos?.x,pos?.y,state)
+  hud.hint(lens, state.labels && !timeline ? target : undefined, pos?.x, pos?.y, state)
   request()
 }
 
@@ -173,12 +180,12 @@ function takeControl() {
 
 function go(i: number, auto = false) {
   takeControl()
-  lens.go(i,performance.now(),reduced.matches,auto)
+  lens.go(i, performance.now(), reduced.matches, auto)
   redraw()
 }
 
 function platePath(root: Region) {
-  return root.role === 'layer' && lens.model.experts > 1 ? [root,...into(root.children[1])] : into(root)
+  return root.role === 'layer' && lens.model.experts > 1 ? [root, ...into(root.children[1])] : into(root)
 }
 
 function divePlate(index: number) {
@@ -188,48 +195,51 @@ function divePlate(index: number) {
 
 function tap(pos: Point) {
   takeControl()
-  const target = targetAt(lens,pos)
+  const target = targetAt(lens, pos)
   if (!target) return
-  if (['input','output','layer'].includes(target.role)) {
+  if (['input', 'output', 'layer'].includes(target.role)) {
     divePlate(target.plate)
     return
   }
   const path = lens.pathUnder(pos)
-  const prefix = path.slice(0, path.findIndex(r=>r.role === target.role))
-  const fullPath: Path = [...prefix,...into(target)]
+  const prefix = path.slice(
+    0,
+    path.findIndex((r) => r.role === target.role),
+  )
+  const fullPath: Path = [...prefix, ...into(target)]
   lens.select(fullPath)
-  const i = lens.stops.findIndex(s=>s.node?.role === target.role)
+  const i = lens.stops.findIndex((s) => s.node?.role === target.role)
   if (i >= 0) {
     go(i)
   } else {
     const { w, h } = target.box
     const zoom = lens.p.layerZoom * Math.min(1 / w, 1.4 / h)
-    lens.fly(focusOn(target,zoom),performance.now(),reduced.matches ? 0 : 500)
+    lens.fly(focusOn(target, zoom), performance.now(), reduced.matches ? 0 : 500)
   }
 }
 
 function setModel(m: Model) {
   const mode = timeline?.e.mode
   takeControl()
-  lens = new Lens(m,measure())
+  lens = new Lens(m, measure())
   lab = labFor(m)
   state.value = lab.value
   state.inspect = lab.inspect
   state.attention = lab.attention
   hud = new Hud(m)
   if (mode) start(mode)
-  el(mode ? 'run-model' : 'model').focus({preventScroll:true})
+  el(mode ? 'run-model' : 'model').focus({ preventScroll: true })
   redraw()
 }
 
 function nudge(factor: number) {
   takeControl()
-  const {cx,cy} = lens.p
+  const { cx, cy } = lens.p
   const old = lens.cam
-  lens.zoomAt(factor, { x:cx, y:cy }, true)
+  lens.zoomAt(factor, { x: cx, y: cy }, true)
   const next = lens.cam
   lens.cam = old
-  lens.fly(next,performance.now(),reduced.matches ? 0 : 260)
+  lens.fly(next, performance.now(), reduced.matches ? 0 : 260)
 }
 
 function pause() {
@@ -253,49 +263,69 @@ function pause() {
 
 function autoZoom() {
   if (lens.flight?.auto) pause()
-  else go(lens.level === lens.stops.length - 1 ? 0 : lens.stops.length-1,true)
+  else go(lens.level === lens.stops.length - 1 ? 0 : lens.stops.length - 1, true)
 }
 const gestures = new Gestures(canvas, {
   stopMotion,
-  pan: (dx,dy) => { lens.pan(dx,dy); redraw() },
-  zoom: (factor,at) => { lens.zoomAt(factor,at); redraw() },
-  tap, hover, requestFrame: request,
+  pan: (dx, dy) => {
+    lens.pan(dx, dy)
+    redraw()
+  },
+  zoom: (factor, at) => {
+    lens.zoomAt(factor, at)
+    redraw()
+  },
+  tap,
+  hover,
+  requestFrame: request,
 })
 
-bindRuler(el('scale'),fraction=>{
-  if (!scrubbing) takeControl()
-  scrubbing = true
-  const stops = lens.stops
-  const x = fraction * (stops.length-1)
-  const index = Math.min(stops.length-2,Math.floor(x))
-  lens.cam = interpolate(stops[index].cam,stops[index+1].cam,x-index)
-  redraw()
-},()=>{
-  scrubbing = false
-  redraw()
-})
+bindRuler(
+  el('scale'),
+  (fraction) => {
+    if (!scrubbing) takeControl()
+    scrubbing = true
+    const stops = lens.stops
+    const x = fraction * (stops.length - 1)
+    const index = Math.min(stops.length - 2, Math.floor(x))
+    lens.cam = interpolate(stops[index].cam, stops[index + 1].cam, x - index)
+    redraw()
+  },
+  () => {
+    scrubbing = false
+    redraw()
+  },
+)
 
 function resize() {
   const v = measure()
-  if (!v.w || !v.h || (v.w === lens.view.w && v.h === lens.view.h && v.dpr === lens.view.dpr && v.playback === lens.view.playback)) return
+  if (
+    !v.w ||
+    !v.h ||
+    (v.w === lens.view.w &&
+      v.h === lens.view.h &&
+      v.dpr === lens.view.dpr &&
+      v.playback === lens.view.playback)
+  )
+    return
   lens.resize(v)
-  scene = new Scene(v,state.skin)
+  scene = new Scene(v, state.skin)
   hud = new Hud(lens.model)
   hover()
   redraw()
 }
 new ResizeObserver(resize).observe(stage)
-window.addEventListener('resize',resize)
-let hiddenAt=0
+window.addEventListener('resize', resize)
+let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    hiddenAt=performance.now()
+    hiddenAt = performance.now()
     cancelAnimationFrame(nowRequest)
     nowRequest = 0
   } else {
     last = performance.now()
-    if (hiddenAt && lens.flight && lens.flight.pause===undefined) lens.flight.began+=last-hiddenAt
-    hiddenAt=0
+    if (hiddenAt && lens.flight && lens.flight.pause === undefined) lens.flight.began += last - hiddenAt
+    hiddenAt = 0
     redraw()
   }
 })
@@ -310,17 +340,18 @@ async function fullscreen() {
   }
 }
 if (!document.fullscreenEnabled) el('expand').hidden = true
-document.addEventListener('fullscreenchange',()=>{
+document.addEventListener('fullscreenchange', () => {
   const expanded = !!document.fullscreenElement
   el('expand').innerHTML = icon(expanded ? 'collapse' : 'expand')
-  el('expand').setAttribute('aria-label',expanded ? 'Exit full screen' : 'Enter full screen')
+  el('expand').setAttribute('aria-label', expanded ? 'Exit full screen' : 'Enter full screen')
   el('expand').dataset.tip = expanded ? 'Exit full screen · F' : 'Full screen · F'
 })
-document.addEventListener('pointerdown',e=>{
+document.addEventListener('pointerdown', (e) => {
   if (!(e.target as Element).closest('.popover,#model,#run-model,#display')) closeMenu()
 })
-modal.addEventListener('click',e=>{
-  if ((e.target as Element).closest('.close') || (e.target === modal && !modal.matches(':hover'))) modal.close()
+modal.addEventListener('click', (e) => {
+  if ((e.target as Element).closest('.close') || (e.target === modal && !modal.matches(':hover')))
+    modal.close()
 })
 function activeMode(mode: string) {
   for (const button of document.querySelectorAll<HTMLElement>('[data-mode]')) {
@@ -328,7 +359,7 @@ function activeMode(mode: string) {
   }
 }
 
-function start(mode: Mode, sample=false) {
+function start(mode: Mode, sample = false) {
   const speed = timeline?.e.mode === mode ? timeline.speed : 1
   const following = timeline?.e.mode === mode ? timeline.follow : undefined
   gestures.clear()
@@ -368,8 +399,8 @@ function leave() {
   state.inspect = lab.inspect
   state.attention = lab.attention
   state.route = undefined
-  lens = new Lens(lab.model,measure())
-  scene = new Scene(lens.view,state.skin)
+  lens = new Lens(lab.model, measure())
+  scene = new Scene(lens.view, state.skin)
   hud = new Hud(lab.model)
   gestures.clear()
   hover()
@@ -379,13 +410,13 @@ function leave() {
 function showExit() {
   el('leave-ambient').classList.remove('faded')
   clearTimeout(exitTimer)
-  exitTimer = window.setTimeout(()=>el('leave-ambient').classList.add('faded'),2600)
+  exitTimer = window.setTimeout(() => el('leave-ambient').classList.add('faded'), 2600)
 }
 function ambient() {
   leave()
   cinema = true
   el('app').classList.add('cinema')
-  el('leave-ambient').innerHTML = icon('close')+'Exit presentation'
+  el('leave-ambient').innerHTML = icon('close') + 'Exit presentation'
   el('leave-ambient').hidden = false
   showExit()
   driftTime = 0
@@ -394,45 +425,63 @@ function ambient() {
   redraw()
 }
 el('leave-ambient').onclick = leave
-document.addEventListener('pointermove',()=>{ if (cinema) showExit() })
-canvas.addEventListener('pointerdown',e=>{
-  if (cinema) { e.stopImmediatePropagation(); leave() }
-},true)
-el('brand').onclick = () => timeline || cinema ? leave() : go(0)
+document.addEventListener('pointermove', () => {
+  if (cinema) showExit()
+})
+canvas.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (cinema) {
+      e.stopImmediatePropagation()
+      leave()
+    }
+  },
+  true,
+)
+el('brand').onclick = () => (timeline || cinema ? leave() : go(0))
 el('hello').onclick = () => start('hello')
-el('model').onclick = e => popover('model-list',e.detail===0)
-el('display').onclick = e => popover('settings',e.detail===0)
+el('model').onclick = (e) => popover('model-list', e.detail === 0)
+el('display').onclick = (e) => popover('settings', e.detail === 0)
 el('help').onclick = () => openInfo(false)
 el('about').onclick = () => openInfo(true)
 el('reset').onclick = () => go(0)
-el('minus').onclick = () => nudge(.5)
+el('minus').onclick = () => nudge(0.5)
 el('plus').onclick = () => nudge(2)
 el('expand').onclick = fullscreen
 el('dive').onclick = autoZoom
 
-document.addEventListener('click', e=>{
+document.addEventListener('click', (e) => {
   const button = (e.target as Element).closest('button')
   if (!button) return
   const { plate, level, model, skin, mode } = button.dataset
   if (mode === 'inference' || mode === 'training') start(mode)
   if (mode === 'explore') timeline || cinema ? leave() : go(0)
   if (button.id === 'demo-weight' || button.classList.contains('try-weight')) {
-    const example = lens.model!==pocket || button.id==='demo-weight'
-    if (lens.model!==pocket) setModel(pocket)
+    const example = lens.model !== pocket || button.id === 'demo-weight'
+    if (lens.model !== pocket) setModel(pocket)
     takeControl()
-    if (example) lens.select(exampleWeight(lens,lab))
-    lens.cam=lens.last.cam
-    openTrial(modal,lab,lens.path)
-    modal.scrollTop=0
+    if (example) lens.select(exampleWeight(lens, lab))
+    lens.cam = lens.last.cam
+    openTrial(modal, lab, lens.path)
+    modal.scrollTop = 0
     redraw()
     return
   }
-  if (button.id === 'ambient') { ambient(); return }
+  if (button.id === 'ambient') {
+    ambient()
+    return
+  }
   if (timeline) {
     switch (button.id) {
-      case 'play-toggle': pause(); break
-      case 'overview': go(0); break
-      case 'leave': leave(); break
+      case 'play-toggle':
+        pause()
+        break
+      case 'overview':
+        go(0)
+        break
+      case 'leave':
+        leave()
+        break
       case 'follow':
         timeline.follow = !timeline.follow
         if (timeline.follow) {
@@ -440,11 +489,22 @@ document.addEventListener('click', e=>{
           lens.select(timeline.e.path)
         }
         break
-      case 'run-model': popover('model-list',e.detail===0); break
-      case 'back-beat': nextBeat(timeline,-1); break
-      case 'next-beat': nextBeat(timeline,1); break
-      case 'sample-again': start('inference',true); break
-      case 'train-again': timeline.e.commit(); start('training'); break
+      case 'run-model':
+        popover('model-list', e.detail === 0)
+        break
+      case 'back-beat':
+        nextBeat(timeline, -1)
+        break
+      case 'next-beat':
+        nextBeat(timeline, 1)
+        break
+      case 'sample-again':
+        start('inference', true)
+        break
+      case 'train-again':
+        timeline.e.commit()
+        start('training')
+        break
       case 'restore':
         lab.reset()
         start(timeline.e.mode)
@@ -464,15 +524,15 @@ document.addEventListener('click', e=>{
     }
     if (button.id === 'labels') state.labels = !state.labels
     if (button.id === 'movement') moving = !moving
-    displayMenu(state.skin,state.labels,moving)
-    if(e.detail===0) {
-      const selector = skin!==undefined ? `[data-skin="${skin}"]` : '#'+button.id
-      el('settings').querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
+    displayMenu(state.skin, state.labels, moving)
+    if (e.detail === 0) {
+      const selector = skin !== undefined ? `[data-skin="${skin}"]` : '#' + button.id
+      el('settings').querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
     }
     redraw()
   }
 })
-el('transport').addEventListener('input',e=>{
+el('transport').addEventListener('input', (e) => {
   if (!timeline) return
   const control = e.target as HTMLInputElement
   if (control.id === 'speed') timeline.speed = +control.value
@@ -483,7 +543,7 @@ el('transport').addEventListener('input',e=>{
   redraw()
 })
 let wasPlaying = false
-el('transport').addEventListener('pointerdown',e=>{
+el('transport').addEventListener('pointerdown', (e) => {
   if (timeline && (e.target as Element).id === 'seek') {
     wasPlaying = timeline.playing
     timeline.playing = false
@@ -498,19 +558,23 @@ function scrubbed() {
   }
   wasPlaying = false
 }
-document.addEventListener('pointerup',scrubbed)
-document.addEventListener('pointercancel',scrubbed)
-el('playback').addEventListener('change',e=>{
+document.addEventListener('pointerup', scrubbed)
+document.addEventListener('pointercancel', scrubbed)
+el('playback').addEventListener('change', (e) => {
   if (!timeline) return
   const control = e.target as HTMLSelectElement
   if (control.id === 'example') lab.example = +control.value
-  if (control.id === 'loops') lab.loops = +control.value+1
+  if (control.id === 'loops') lab.loops = +control.value + 1
   lab.refresh()
   start(timeline.e.mode)
 })
-document.addEventListener('keydown',e=>{
+document.addEventListener('keydown', (e) => {
   if (modal.open || e.metaKey || e.altKey || e.ctrlKey) return
-  if (cinema && ['Escape',' '].includes(e.key)) { e.preventDefault(); leave(); return }
+  if (cinema && ['Escape', ' '].includes(e.key)) {
+    e.preventDefault()
+    leave()
+    return
+  }
   if (e.key === 'Escape') {
     if (menu) closeMenu(true)
     else if (timeline) leave()
@@ -519,17 +583,23 @@ document.addEventListener('keydown',e=>{
     return
   }
   if (menu) {
-    const choices=Array.from(el(menu).querySelectorAll<HTMLButtonElement>('button'))
-    const current=choices.indexOf(document.activeElement as HTMLButtonElement)
-    if(e.key==='Tab') {
-      if ((e.shiftKey && current<=0) || (!e.shiftKey && current===choices.length-1)) closeMenu(true)
+    const choices = Array.from(el(menu).querySelectorAll<HTMLButtonElement>('button'))
+    const current = choices.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'Tab') {
+      if ((e.shiftKey && current <= 0) || (!e.shiftKey && current === choices.length - 1)) closeMenu(true)
       return
     }
-    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
       e.preventDefault()
-      const dir = e.key==='ArrowUp' || e.key==='ArrowLeft' ? -1 : 1
-      const index=e.key==='Home' ? 0 : e.key==='End' ? choices.length-1 :
-        current<0 ? 0 : (current+dir+choices.length)%choices.length
+      const dir = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1
+      const index =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? choices.length - 1
+            : current < 0
+              ? 0
+              : (current + dir + choices.length) % choices.length
       choices[index].focus()
     }
     return
@@ -539,13 +609,13 @@ document.addEventListener('keydown',e=>{
   if (key === ' ' && (e.target as Element).closest('button') && !timeline) return
   if (timeline && (key === 'arrowright' || key === 'arrowleft')) {
     e.preventDefault()
-    nextBeat(timeline,key === 'arrowright'?1:-1)
+    nextBeat(timeline, key === 'arrowright' ? 1 : -1)
     redraw()
     return
   }
   if (key === '0' || key === 'home') go(0)
   else if (key === '+' || key === '=') nudge(2)
-  else if (key === '-') nudge(.5)
+  else if (key === '-') nudge(0.5)
   else if (key === 'f') void fullscreen()
   else if (key === 'z' && !timeline && !cinema) autoZoom()
   else if (key === 'p' && !timeline) cinema ? leave() : ambient()
@@ -553,8 +623,10 @@ document.addEventListener('keydown',e=>{
   else if (key === ' ') pause()
   else if (key.startsWith('arrow')) {
     takeControl()
-    lens.pan(key === 'arrowleft' ? 75 : key === 'arrowright' ? -75 : 0,
-      key === 'arrowup' ? 75 : key === 'arrowdown' ? -75 : 0)
+    lens.pan(
+      key === 'arrowleft' ? 75 : key === 'arrowright' ? -75 : 0,
+      key === 'arrowup' ? 75 : key === 'arrowdown' ? -75 : 0,
+    )
   } else return
   e.preventDefault()
   redraw()

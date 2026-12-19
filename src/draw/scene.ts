@@ -12,8 +12,8 @@ import { glow, light, surface, type Pen } from './pens.ts'
 export function detailOpacity(lens: Lens) {
   const p = lens.p
   const atHome = p.width / lens.cam.zoom
-  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * .2))
-  const end = Math.min(p.layerZoom * atHome, Math.max(start * 1.8, Math.min(385, lens.view.w * .53)))
+  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * 0.2))
+  const end = Math.min(p.layerZoom * atHome, Math.max(start * 1.8, Math.min(385, lens.view.w * 0.53)))
   return smooth(start, end, p.width)
 }
 
@@ -24,7 +24,8 @@ export class Scene {
   flow: Pen
 
   constructor(v: View, skin: number) {
-    const setup = (id: string) => surface(document.getElementById(id) as HTMLCanvasElement, v, id !== 'universe')
+    const setup = (id: string) =>
+      surface(document.getElementById(id) as HTMLCanvasElement, v, id !== 'universe')
     this.sky = setup('universe')
     this.network = setup('network')
     this.flow = setup('flow')
@@ -56,18 +57,23 @@ export class Scene {
     if (t < 1) {
       ctx.globalAlpha = 1 - t
       energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
-      if (motion) wave(ctx,lens,state,motion,seconds)
+      if (motion) wave(ctx, lens, state, motion, seconds)
       ctx.globalAlpha = 1
     }
     if (t > 0) {
       ctx.globalAlpha = t
       this.inner(lens, state, seconds, motion)
-      contextDiagram(ctx,lens,state,seconds)
-      contribution(ctx,lens,state,seconds,motion)
+      contextDiagram(ctx, lens, state, seconds)
+      contribution(ctx, lens, state, seconds, motion)
       ctx.globalAlpha = 1
     }
-    if (lens.flight?.auto || motion?.pin) beacon(ctx, lens, motion?.reverse ? [255,104,151] : undefined,
-      lens.flight?.auto && lens.flight.pause !== undefined ? lens.flight.pause*.001 : seconds)
+    if (lens.flight?.auto || motion?.pin)
+      beacon(
+        ctx,
+        lens,
+        motion?.reverse ? [255, 104, 151] : undefined,
+        lens.flight?.auto && lens.flight.pause !== undefined ? lens.flight.pause * 0.001 : seconds,
+      )
     if (state.highlight) outline(ctx, lens, state.highlight, state.skin)
   }
 
@@ -79,25 +85,27 @@ export class Scene {
     ctx.globalCompositeOperation = 'lighter'
     for (let i = p.first; i <= p.last; i++) {
       const r = p.plate(i)
-      const col = reverse ? [255, 112, 157] as RGB : colorAt(state.skin, i / (m.layers + 1))
-      const progress = pulse === undefined ? 0 : (pulse * (m.layers + 3) - 1 - i)
-      if (pulse !== undefined && (progress < -.35 || progress > 1.35)) continue
+      const col = reverse ? ([255, 112, 157] as RGB) : colorAt(state.skin, i / (m.layers + 1))
+      const progress = pulse === undefined ? 0 : pulse * (m.layers + 3) - 1 - i
+      if (pulse !== undefined && (progress < -0.35 || progress > 1.35)) continue
       if (r.w / v.w > 3.4) continue
       if (pulse !== undefined) {
         const x = r.x + clamp(progress) * r.w
-        glow(ctx, x, r.y + r.h / 2, r.w * .32, r.h * .76, col, .35)
+        glow(ctx, x, r.y + r.h / 2, r.w * 0.32, r.h * 0.76, col, 0.35)
       }
       const n = pulse === undefined ? 25 : 64
       for (let j = 0; j < n; j++) {
         const seed = i * 3189 + j
-        const k = pulse === undefined ? ((seconds * (.06 + .06 * noise(seed)) + noise(seed+1243)) % 1) :
-          (progress + noise(seed) * .12 - .06)
+        const k =
+          pulse === undefined
+            ? (seconds * (0.06 + 0.06 * noise(seed)) + noise(seed + 1243)) % 1
+            : progress + noise(seed) * 0.12 - 0.06
         if (k < 0 || k > 1) continue
-        const y = .26 + .52 * noise(seed+41)
-        const x = k + Math.sin(k * Math.PI * 2) * .015
-        const q = p.project(i, x, y + .05 * Math.sin(18 * k + j))
-        const radius = 4 + noise(seed+379) * 10
-        light(ctx, q.x, q.y, radius, col, pulse === undefined ? .32 : .74)
+        const y = 0.26 + 0.52 * noise(seed + 41)
+        const x = k + Math.sin(k * Math.PI * 2) * 0.015
+        const q = p.project(i, x, y + 0.05 * Math.sin(18 * k + j))
+        const radius = 4 + noise(seed + 379) * 10
+        light(ctx, q.x, q.y, radius, col, pulse === undefined ? 0.32 : 0.74)
       }
     }
     ctx.restore()
@@ -112,13 +120,13 @@ function outline(ctx: Pen, lens: Lens, r: Region, skin: number) {
   const c = colorAt(skin, r.plate / (lens.model.layers + 1))
   ctx.save()
   const slope = face.skew / face.w
-  ctx.transform(1, slope, 0, 1, 0, -(face.x + face.w/2) * slope)
+  ctx.transform(1, slope, 0, 1, 0, -(face.x + face.w / 2) * slope)
   ctx.lineWidth = 1.2
-  ctx.strokeStyle = ink([236, 248, 255], .76)
-  ctx.fillStyle = ink(c, .135)
+  ctx.strokeStyle = ink([236, 248, 255], 0.76)
+  ctx.fillStyle = ink(c, 0.135)
   ctx.beginPath()
   if (r.role === 'weight') {
-    ctx.arc(b.x + b.w/2, b.y + b.h/2, Math.min(b.w,b.h) * .468, 0, 2*Math.PI)
+    ctx.arc(b.x + b.w / 2, b.y + b.h / 2, Math.min(b.w, b.h) * 0.468, 0, 2 * Math.PI)
   } else {
     ctx.roundRect(b.x, b.y, b.w, b.h, r.role === 'layer' ? 1 : 3)
   }
@@ -132,7 +140,7 @@ export function targetAt(lens: Lens, pos: Point) {
   const { index, u, v } = p.at(pos.x, pos.y)
   const root = lens.plate(index)
   if (v < 0 || v > 1) return
-  if (lens.cam.zoom < p.layerZoom*.52 && u>=-.09 && u<=1.09) return root
+  if (lens.cam.zoom < p.layerZoom * 0.52 && u >= -0.09 && u <= 1.09) return root
   if (u < 0 || u > 1) return
   const path = lens.pathUnder(pos, p)
   let target = root
