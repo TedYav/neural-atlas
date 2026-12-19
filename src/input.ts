@@ -115,3 +115,52 @@ export class Gestures {
     this.h.zoom(Math.exp(step), this.at)
   }
 }
+
+/** The same ruler supports button clicks and continuous scrubbing. Capture
+ * after the drag threshold so ordinary clicks retain native keyboard focus. */
+export function bindRuler(element: HTMLElement, scrub: (t: number) => void, release: () => void) {
+  let id: number | undefined
+  let start = 0
+  let dragging = false
+  let consumed = false
+  const set = (x: number) => {
+    const r = element.getBoundingClientRect()
+    scrub(clamp((x-r.left)/r.width))
+  }
+  element.addEventListener('pointerdown',e=>{
+    if (e.button!==0 || !e.isPrimary) return
+    id=e.pointerId
+    start=e.clientX
+    consumed=false
+    dragging=!(e.target as Element).closest('button')
+    if (dragging) {
+      element.setPointerCapture(id)
+      set(start)
+    }
+  })
+  element.addEventListener('pointermove',e=>{
+    if (e.pointerId!==id) return
+    if (!dragging && Math.abs(e.clientX-start)>4) {
+      element.setPointerCapture(id)
+      dragging=true
+    }
+    if (dragging) set(e.clientX)
+  })
+  const stop = (e: PointerEvent) => {
+    if (e.pointerId!==id) return
+    if (dragging) {
+      consumed=true
+      release()
+    }
+    id=undefined
+    dragging=false
+  }
+  window.addEventListener('pointerup',stop)
+  window.addEventListener('pointercancel',stop)
+  element.addEventListener('click',e=>{
+    if (consumed && e.detail) {
+      e.stopPropagation()
+      consumed=false
+    }
+  },true)
+}

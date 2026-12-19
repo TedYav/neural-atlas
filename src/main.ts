@@ -12,10 +12,11 @@ import type { Contents } from './draw/details.ts'
 import { helpContent, modelInfo } from './guide.ts'
 import { displayMenu, el, Hud } from './hud.ts'
 import { addIcons, icon } from './icons.ts'
-import { Gestures } from './input.ts'
+import { bindRuler, Gestures } from './input.ts'
 import { clamp, type Point } from './math.ts'
-import { gpt, models, type Model } from './models.ts'
-import { Lens, focusOn } from './navigate.ts'
+import { exampleWeight, openTrial } from './weight-lab.ts'
+import { gpt, models, pocket, type Model } from './models.ts'
+import { Lens, focusOn, interpolate } from './navigate.ts'
 
 addIcons()
 const stage = el('stage')
@@ -39,6 +40,7 @@ let nowRequest = 0
 let last = 0
 let seconds = 0
 let menu = ''
+let scrubbing = false
 let cinema = false
 let driftTime = 0
 let exitTimer = 0
@@ -91,7 +93,7 @@ function frame(now: number) {
         dirty = tracking = true
       }
     }
-    const active = gestures.active || flight || tracking
+    const active = gestures.active || flight || tracking || scrubbing
     if (dirty || (quick && !active)) {
       scene.draw(lens,state,active)
       hud.update(lens,state,cinema || !!timeline,!!timeline)
@@ -240,6 +242,19 @@ const gestures = new Gestures(canvas, {
   tap, hover, requestFrame: request,
 })
 
+bindRuler(el('scale'),fraction=>{
+  if (!scrubbing) takeControl()
+  scrubbing = true
+  const stops = lens.stops
+  const x = fraction * (stops.length-1)
+  const index = Math.min(stops.length-2,Math.floor(x))
+  lens.cam = interpolate(stops[index].cam,stops[index+1].cam,x-index)
+  redraw()
+},()=>{
+  scrubbing = false
+  redraw()
+})
+
 function resize() {
   const v = measure()
   if (!v.w || !v.h || (v.w === lens.view.w && v.h === lens.view.h && v.dpr === lens.view.dpr && v.playback === lens.view.playback)) return
@@ -374,6 +389,16 @@ document.addEventListener('click', e=>{
   const { plate, level, model, skin, mode } = button.dataset
   if (mode === 'inference' || mode === 'training') start(mode)
   if (mode === 'explore') timeline || cinema ? leave() : go(0)
+  if (button.id === 'demo-weight' || button.classList.contains('try-weight')) {
+    const example = lens.model!==pocket || button.id==='demo-weight'
+    if (lens.model!==pocket) setModel(pocket)
+    takeControl()
+    if (example) lens.select(exampleWeight(lens,lab))
+    lens.cam=lens.last.cam
+    openTrial(modal,lab,lens.path)
+    redraw()
+    return
+  }
   if (button.id === 'ambient') { ambient(); return }
   if (timeline) {
     switch (button.id) {
@@ -469,6 +494,8 @@ document.addEventListener('keydown',e=>{
   else if (key === '+' || key === '=') nudge(2)
   else if (key === '-') nudge(.5)
   else if (key === 'f') void fullscreen()
+  else if (key === 'z' && !timeline && !cinema) autoZoom()
+  else if (key === 'p' && !timeline) cinema ? leave() : ambient()
   else if (key === '?') openInfo(false)
   else if (key === ' ') pause()
   else if (key.startsWith('arrow')) {

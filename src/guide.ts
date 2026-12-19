@@ -69,7 +69,7 @@ export function modelInfo(m: Model) {
     <h2>${m.name}</h2><p>${m.description}</p>
     <dl class="facts">${rows.map(([key,val])=>`<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
     ${m.experts > 1 ? `<h3>${short(c.active)} active per token</h3>
-      <p>A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. Only the requested rows are read.</p>` : ''}
+      <p>About ${(100*c.active/c.total).toFixed(1)}% of the model is active for a single token. A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. Only the requested rows are read.</p>` : ''}
     <h3>How much work goes into “Hi!”?</h3>
     <p>For this one-token greeting and two-token reply, the illustrated architecture uses ${full(helloWork(m))} multiplications in its matrix operations. That counts the attention projections, scores and weighted values, feedforward layers, any router and selected experts, and the vocabulary scores.</p>
     <p>We count one pass for “hello” and one for “Hi”, reusing earlier keys and values. This is an arithmetic count for the pictured layout. It excludes operations such as normalization, activations and sampling. A real chat may also include instructions, formatting and a longer history.</p>
@@ -89,15 +89,18 @@ export function helpContent() {
     <div><dt>Zoom at the pointer</dt><dd>Scroll or pinch</dd></div>
     <div><dt>Pan the network</dt><dd>Drag or arrows</dd></div>
     <div><dt>Zoom in or out</dt><dd>+ / −</dd></div>
-    <div><dt>Jump to a scale</dt><dd>Bottom ruler</dd></div>
+    <div><dt>Jump or slide between scales</dt><dd>Bottom ruler</dd></div>
     <div><dt>Return to the model</dt><dd>0</dd></div>
+    <div><dt>Auto zoom in or back out</dt><dd>Z</dd></div>
+    <div><dt>Presentation mode</dt><dd>P</dd></div>
     <div><dt>Pause or resume</dt><dd>Space</dd></div>
     <div><dt>Full screen</dt><dd>F</dd></div>
     <div><dt>Leave a tour or close</dt><dd>Esc</dd></div>
     </dl>
     <h3>What am I seeing?</h3>
     <p>Parameters are the numbers the model learns. During inference they stay fixed as the moving signal changes. During training the model adjusts them to reduce errors.</p>
-    <p>A head is one way to gather context. A matrix is a table of numbers. Zoom into one row to see how a single neuron combines its inputs.</p>`
+    <p>A head is one way to gather context. A matrix is a table of numbers. Zoom into one row to see how a single neuron combines its inputs.</p>
+    <p>At the deepest scale, mint means positive and coral means negative. Select Pocket GPT to try changing one real weight and see how the prediction shifts.</p>`
 }
 
 export function readout(lens: Lens, { signal = 0, value, output }: import('./experiment.ts').Reading) {
@@ -116,5 +119,6 @@ export function readout(lens: Lens, { signal = 0, value, output }: import('./exp
   }
   const sum = output === undefined ? '' : `<div class="address">Full row sum${t.bias ? ' with bias' : ''} · ${signed(output,6)}</div>`
   return `<div class="equation">${text}</div>${sum}
-    <div class="address">${dataName(model)} · Parameter ${full(r.start + 1)} of ${full(counts(model).total)}</div>`
+    <div class="address">${dataName(model)} · Parameter ${full(r.start + 1)} of ${full(counts(model).total)}</div>
+    <button class="try-weight">${icon('sliders')}${model.data==='live' ? 'Try changing this weight' : 'Try a real weight in Pocket GPT'}</button>`
 }

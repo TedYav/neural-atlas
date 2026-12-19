@@ -62,6 +62,7 @@ export class Hud {
     html('stats', `<span><b>${c.total<10000 ? full(c.total) : short(c.total)}</b> parameters</span><span><b>${m.layers}</b> layers</span><span>${count}</span>`)
     el('model').setAttribute('aria-label', `Choose model, currently ${m.name}`)
     el('identity').classList.toggle('imagined', m.data === 'hypothetical')
+    el('demo-weight').hidden = m.data !== 'live'
     modelMenu(m)
     el('inspector').innerHTML = '<div class="trail"></div><output id="in-frame" aria-live="off"></output><div class="subject"></div><div class="equation-card"></div>'
   }

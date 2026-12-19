@@ -158,7 +158,7 @@ function memo(tl: Timeline) {
       const selected = e.experts(e.block)
       return title(`Block ${e.block} · ${m.active} of ${m.experts} experts`) +
         `<div class="expert-city">${Array.from({length:m.experts},(_,i)=>`<b class="${selected.includes(i)?'on':''}">${i+1}</b>`).join('')}</div>` +
-        note(`${short(c.active)} of ${short(c.total)} parameters active`)
+        note(`${short(c.active)} of ${short(c.total)} active · ${(100*c.active/c.total).toFixed(1)}%`)
     }
     case 'loop':
       return title('Shared transformer blocks') + large(`Pass ${tl.motion.repeat} of ${e.loops}`) + note('Same weights, updated signal')
