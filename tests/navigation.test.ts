@@ -74,3 +74,18 @@ test('deep free zoom over a gutter, header or edge resolves to a visible scalar 
     }
   }
 })
+
+test('long norm vectors stay readable and remain distinct from magnified scalars',()=>{
+  for (const m of models) {
+    const lens = new Lens(m,wide)
+    const root=lens.plate(1)
+    const norm=root.children[0].children[0]
+    const {x,y}=center(norm.box)
+    lens.select(lens.pathUnder(lens.p.project(1,x,y)))
+    const unit=lens.stops.at(-2)!
+    lens.cam=unit.cam
+    assert.equal(unit.label,'Vector')
+    assert.ok(unit.node!.box.h*lens.p.height > wide.h * .4)
+    assert.ok(unit.cam.zoom<lens.last.cam.zoom)
+  }
+})

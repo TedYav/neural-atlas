@@ -55,6 +55,12 @@ export function scaleStops(m: Model, v: View, path: Path): Stop[] {
     } else if (stops.length > 1) {
       zoom *= fit
       if (node.role === 'matrix' && w / h > 2.8) zoom *= 1.5
+      // Gain and offset vectors span a very thin strip across a block.
+      // At their own stops, frame enough rows to remain readable.
+      if (node.tensor && isNorm(node.tensor.kind)) {
+        const height = node.role === 'unit' ? .8 : .32
+        zoom = Math.max(zoom, layerZoom * height / h)
+      }
       zoom = Math.max(last * 1.32, zoom)
     }
     stops.push({ label: classify(node), node, cam: focusOn(node, zoom) })
