@@ -1,0 +1,146 @@
+import type { Region } from '../atlas.ts'
+import { clamp, noise, smooth, type Point } from '../math.ts'
+import type { Lens } from '../navigate.ts'
+import type { View } from '../view.ts'
+import { colorAt, ink, type RGB } from './color.ts'
+import { details, screen, type Contents } from './details.ts'
+import { Crystals, energy, overview, space } from './overview.ts'
+import { glow, light, surface, type Pen } from './pens.ts'
+
+export interface Animation {
+  pulse?: number
+  reverse?: boolean
+}
+
+export function detailOpacity(lens: Lens) {
+  const p = lens.p
+  const atHome = p.width / lens.cam.zoom
+  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * .2))
+  const end = Math.min(p.layerZoom * atHome, Math.max(start * 1.8, Math.min(385, lens.view.w * .53)))
+  return smooth(start, end, p.width)
+}
+
+export class Scene {
+  private crystals = new Crystals()
+  sky: Pen
+  network: Pen
+  flow: Pen
+
+  constructor(v: View, skin: number) {
+    const setup = (id: string) => surface(document.getElementById(id) as HTMLCanvasElement, v, id !== 'universe')
+    this.sky = setup('universe')
+    this.network = setup('network')
+    this.flow = setup('flow')
+    space(this.sky, v, skin)
+  }
+
+  draw(lens: Lens, state: Contents, quick: boolean) {
+    const { model: m, view: v, p } = lens
+    const t = detailOpacity(lens)
+    const dpr = quick && t < 1 ? 1 : v.dpr
+    if (this.network.canvas.width !== Math.round(v.w * dpr)) {
+      this.network = surface(this.network.canvas, { ...v, dpr })
+    }
+    const ctx = this.network
+    ctx.clearRect(0, 0, v.w, v.h)
+    if (t < 1) {
+      ctx.globalAlpha = 1 - t * t
+      overview(ctx, v, m, p, state.skin, quick, this.crystals)
+      ctx.globalAlpha = 1
+    }
+    if (t > 0) details(ctx, lens, state, t, quick)
+  }
+
+  animate(lens: Lens, state: Contents, seconds: number, motion: Animation = {}) {
+    const { view: v, model: m, p } = lens
+    const ctx = this.flow
+    ctx.clearRect(0, 0, v.w, v.h)
+    const t = detailOpacity(lens)
+    if (t < 1) {
+      ctx.globalAlpha = 1 - t
+      energy(ctx, m, p, state.skin, seconds, motion.pulse, motion.reverse)
+      ctx.globalAlpha = 1
+    }
+    if (t > 0) {
+      ctx.globalAlpha = t
+      this.inner(lens, state, seconds, motion)
+      ctx.globalAlpha = 1
+    }
+    if (state.highlight) outline(ctx, lens, state.highlight, state.skin)
+  }
+
+  private inner(lens: Lens, state: Contents, seconds: number, {pulse, reverse}: Animation) {
+    const { p, model: m, view: v } = lens
+    const ctx = this.flow
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    for (let i = p.first; i <= p.last; i++) {
+      const r = p.plate(i)
+      const col = reverse ? [255, 112, 157] as RGB : colorAt(state.skin, i / (m.layers + 1))
+      const progress = pulse === undefined ? 0 : (pulse * (m.layers + 3) - 1 - i)
+      if (pulse !== undefined && (progress < -.35 || progress > 1.35)) continue
+      if (pulse !== undefined) {
+        const x = r.x + clamp(progress) * r.w
+        glow(ctx, x, r.y + r.h / 2, r.w * .32, r.h * .76, col, .35)
+      }
+      if (r.w / v.w > 3.4) continue
+      const n = pulse === undefined ? 25 : 64
+      for (let j = 0; j < n; j++) {
+        const seed = i * 3189 + j
+        const k = pulse === undefined ? ((seconds * (.06 + .06 * noise(seed)) + noise(seed+1243)) % 1) :
+          (progress + noise(seed) * .12 - .06)
+        if (k < 0 || k > 1) continue
+        const y = .26 + .52 * noise(seed+41)
+        const x = k + Math.sin(k * Math.PI * 2) * .015
+        const q = p.project(i, x, y + .05 * Math.sin(18 * k + j))
+        const radius = 4 + noise(seed+379) * 10
+        light(ctx, q.x, q.y, radius, col, pulse === undefined ? .32 : .74)
+      }
+    }
+    ctx.restore()
+  }
+}
+
+function outline(ctx: Pen, lens: Lens, r: Region, skin: number) {
+  const p = lens.p
+  const face = p.plate(r.plate)
+  const b = screen(face, r.box)
+  if (b.w > lens.view.w * 2 || b.h > lens.view.h * 2) return
+  const c = colorAt(skin, r.plate / (lens.model.layers + 1))
+  ctx.save()
+  const slope = face.skew / face.w
+  ctx.transform(1, slope, 0, 1, 0, -(face.x + face.w/2) * slope)
+  ctx.lineWidth = 1.2
+  ctx.strokeStyle = ink([236, 248, 255], .76)
+  ctx.fillStyle = ink(c, .135)
+  ctx.beginPath()
+  if (r.role === 'weight') {
+    ctx.arc(b.x + b.w/2, b.y + b.h/2, Math.min(b.w,b.h) * .468, 0, 2*Math.PI)
+  } else {
+    ctx.roundRect(b.x, b.y, b.w, b.h, r.role === 'layer' ? 1 : 3)
+  }
+  ctx.stroke()
+  ctx.fill()
+  ctx.restore()
+}
+
+export function targetAt(lens: Lens, pos: Point) {
+  const p = lens.p
+  const { index, u, v } = p.at(pos.x, pos.y)
+  const root = lens.plate(index)
+  if (v < 0 || v > 1 || u < 0 || u > 1) return
+  if (lens.cam.zoom < p.layerZoom * .52) return root
+  const path = lens.pathUnder(pos, p)
+  let target = root
+  for (const node of path.slice(1)) {
+    const b = node.box
+    if (u < b.x || u > b.x + b.w || v < b.y || v > b.y + b.h) break
+    const size = Math.min(b.w * p.width, b.h * p.height)
+    if (size < (node.role === 'weight' ? 5 : node.role === 'unit' ? 9 : 16)) break
+    if (target.role === 'expert' || target.role === 'head' || target.role === 'kv') {
+      if (target.box.w * p.width < 175) break
+    }
+    target = node
+  }
+  return target
+}

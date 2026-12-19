@@ -1,0 +1,116 @@
+import { isEmbedding, isNorm, type Region, type TensorKind } from './atlas.ts'
+import { icon } from './icons.ts'
+import { full, short } from './math.ts'
+import { counts, type Model } from './models.ts'
+import type { Lens } from './navigate.ts'
+import { signed } from './draw/details.ts'
+
+const matrixCopy: Record<TensorKind,string> = {
+  tokens: 'Each row gives one token its starting list of numbers.',
+  positions: 'Add this row to a token to mark its place in the sentence.',
+  query: 'A query is what this token looks for. Compare it with keys to decide where to pay attention.',
+  key: 'Each token offers a key. A better match with the query gets a larger share of attention.',
+  value: 'These weights produce the information each token can pass along when it gets attention.',
+  mix: 'Combine what all the heads found into a single update to this token.',
+  gate: 'This branch controls how much of each expanded feature gets through.',
+  up: 'Expand the token into a longer list of features. Different neurons respond to different patterns.',
+  down: 'Combine the features into an update that fits the original token vector.',
+  norm1: 'Rescale the token’s numbers before attention so they stay in a useful range.',
+  norm2: 'Rescale the updated numbers before looking for patterns in them.',
+  final: 'One last rescaling prepares the token for its vocabulary scores.',
+  logits: 'Each row scores a possible next token. Softmax turns those scores into probabilities.',
+  route: 'The router scores the experts for this token. Only the highest-scoring experts do the work.',
+}
+
+export function explanation(m: Model, r: Region) {
+  switch (r.role) {
+    case 'input': return m.positions ? 'Turn each piece of text into numbers, then add a signal for its position.' :
+      'Look up a list of numbers for each token. Position will enter later, in attention.'
+    case 'output': return m.tied ? 'Normalize the result and reuse the embedding table to score every possible next token.' :
+      'Normalize the result and score every possible next token.'
+    case 'layer': return 'Attention collects context. A feedforward network finds patterns. Both add their updates to the original signal.'
+    case 'attention': return 'Attention heads work in parallel. Each mixes information from the current token and earlier tokens.'
+    case 'feed': return m.experts > 1 ?
+      `Only ${m.active} of these ${m.experts} experts process a given token. The router blends their answers.` :
+      'A small network inside the block transforms each token separately, then adds its update back.'
+    case 'head': return m.heads !== m.kv ?
+      `This head asks its own question. It shares a set of keys and values with ${m.heads / m.kv - 1} other heads.` :
+      'A query looks for matching keys. The better the match, the more of that token’s value passes through.'
+    case 'kv': return `A group of ${m.heads / m.kv} heads shares these keys and values. Each head still has its own query.`
+    case 'expert': return `One of ${m.experts} specialist networks. A router chooses ${m.active} for each token in this block.`
+    case 'matrix': return matrixCopy[r.tensor!.kind]
+    case 'unit': {
+      const kind = r.tensor!.kind
+      if (isNorm(kind)) return 'One learned number for each feature in the token vector.'
+      if (isEmbedding(kind)) return 'One row of the lookup table. Each dot is one stored number.'
+      if (kind === 'logits') return 'Multiply the final token vector by these weights and add the products to get one score.'
+      return `Multiply each input by its weight, then add the results${r.tensor!.bias ? ' and a bias' : ''}. Each dot is one number.`
+    }
+    case 'weight': return 'One learned number among ' + full(counts(m).total) + '.'
+  }
+}
+
+export const dataName = (m: Model) => m.data === 'live' ? 'Live model' :
+  m.data === 'hypothetical' ? 'Hypothetical model' : 'Simulated weights'
+
+export function modelInfo(m: Model) {
+  const c = counts(m)
+  const total = (n: number) => full(n)
+  const rows = [
+    ['Unique parameters', total(c.total)],
+    ['Token & position tables', total(c.embedding)],
+    [`${m.layers} blocks × ${total(c.layer)}`, total(c.layer * m.layers)],
+    [m.tied ? 'Final norm · shared output table' : 'Final norm & output table', total(c.output)],
+    ['Numbers per token', total(m.width)],
+    ['Query heads / key-value heads', `${m.heads} / ${m.kv}`],
+    ['Vocabulary', total(m.vocab)],
+  ]
+  return `<p class="eyebrow">${m.maker}${m.year ? ' · ' + m.year : ''}</p>
+    <h2>${m.name}</h2><p>${m.description}</p>
+    <dl class="facts">${rows.map(([key,val])=>`<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
+    ${m.experts > 1 ? `<h3>${short(c.active)} active per token</h3>
+      <p>A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. Only the requested rows are read.</p>` : ''}
+    <h3>Reading this map</h3>
+    <p>${m.data === 'live' ? 'This small model runs in the browser. The numbers at the deepest level are its actual parameters.' :
+    (m.data === 'illustrated' ? 'The dimensions follow the published architecture. ' : 'The dimensions are hypothetical. ') +
+    'Scalar values are generated from stable addresses. Routes, signals and predictions are illustrations. No trained checkpoint is loaded.'}</p>
+    <p>Sheets show successive stages. Spacing favors readability. Dots and strands stand for groups until you reach individual numbers. The zoom factor measures horizontal magnification relative to the whole map.</p>
+    ${m.sources.length ? `<h3>Sources</h3>${m.sources.map(([title,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ${icon('link')}</a>`).join('')}` : ''}`
+}
+
+export function helpContent() {
+  return `<p class="eyebrow">Neural Atlas</p><h2>Find one weight</h2>
+    <p>Every sheet is a stage in a language model. Start at the glowing input and follow the network to the right. Click a sheet to look inside.</p>
+    <h3>Explore at your pace</h3>
+    <dl class="facts">
+    <div><dt>Zoom at the pointer</dt><dd>Scroll or pinch</dd></div>
+    <div><dt>Pan the network</dt><dd>Drag or arrows</dd></div>
+    <div><dt>Zoom in or out</dt><dd>+ / −</dd></div>
+    <div><dt>Jump to a scale</dt><dd>Bottom ruler</dd></div>
+    <div><dt>Return to the model</dt><dd>0</dd></div>
+    <div><dt>Pause or resume</dt><dd>Space</dd></div>
+    <div><dt>Full screen</dt><dd>F</dd></div>
+    <div><dt>Leave a tour or close</dt><dd>Esc</dd></div>
+    </dl>
+    <h3>What am I seeing?</h3>
+    <p>Parameters are the numbers the model learns. During inference they stay fixed as the moving signal changes. During training the model adjusts them to reduce errors.</p>
+    <p>A head is one way to gather context. A matrix is a table of numbers. Zoom into one row to see how a single neuron combines its inputs.</p>`
+}
+
+export function readout(lens: Lens, signal: number, value: number) {
+  const { model } = lens
+  const r = lens.path.at(-1)!
+  const t = r.tensor!
+  const bias = t.bias && r.index === t.cols - 1
+  const scalar = `<strong class="value ${value < 0 ? 'minus' : ''}">${signed(value, 6)}</strong>`
+  let text: string
+  if (bias) text = `<span>Add this bias after summing the products.</span>${scalar}`
+  else if (isEmbedding(t.kind) || isNorm(t.kind)) {
+    text = `<span>${isNorm(t.kind) ? 'Normalization parameter' : 'Embedding entry'}</span>${scalar}`
+  } else {
+    text = `<span class="term"><small>Input</small>${signed(signal, 4)}</span><span>×</span>
+      <span class="term"><small>Weight</small>${scalar}</span><span>=</span><span class="term"><small>Contribution</small>${signed(signal*value, 6)}</span>`
+  }
+  return `<div class="equation">${text}</div>
+    <div class="address">${dataName(model)} · Parameter ${full(r.start + 1)} of ${short(counts(model).total, 2)}</div>`
+}

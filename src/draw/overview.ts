@@ -1,8 +1,8 @@
 import { clamp, lerp, noise, random, smooth, type Point } from '../math.ts'
 import type { Model } from '../models.ts'
-import { onPlate, type Plate, type Projection, type View } from '../view.ts'
+import { home, onPlate, projection, type Plate, type Projection, type View } from '../view.ts'
 import { blend, colorAt, ink, tint, type RGB } from './color.ts'
-import { dot, glow, light, type Pen } from './pens.ts'
+import { dot, glow, light, surface, type Pen } from './pens.ts'
 
 export function space(ctx: Pen, v: View, skin: number) {
   const { w, h } = v
@@ -133,23 +133,68 @@ function filament(p: Projection, m: Model, gap: number, i: number) {
   return strand(a, b, bow)
 }
 
+interface Sheet {
+  canvas: HTMLCanvasElement
+  bleedX: number
+  bleedY: number
+}
+
+/** Rasterize a sheet once, then project it with a single affine transform per frame.
+ * The surface budget depends on the viewport, not the model's parameter count. */
+export class Crystals {
+  private sheets = new Map<number, Sheet>()
+  private key = ''
+  private base?: Projection
+
+  draw(ctx: Pen, v: View, m: Model, face: Plate, c: RGB, skin: number) {
+    const key = [v.w, v.h, v.dpr, skin, m.id].join(',')
+    if (key !== this.key) {
+      this.key = key
+      this.sheets.clear()
+      this.base = projection(m, v, home(m))
+    }
+    const { index, w, h } = face
+    let sheet = this.sheets.get(index)
+    if (!sheet) {
+      const original = this.base!.plate(index)
+      const width = clamp(original.w, 18, 186)
+      const height = clamp(original.h, 115, 490)
+      const x = Math.max(width * .7, 10)
+      const y = height * .20
+      const canvas = document.createElement('canvas')
+      const dpr = Math.min(2.1, v.dpr * 1.35, Math.sqrt(7e6 / ((width+2*x)*(height+2*y)*(m.layers+2))))
+      const pen = surface(canvas, { w:width+2*x, h:height+2*y, dpr })
+      film(pen, {x,y,w:width,h:height,skew:0,index}, c, index * 99371, true, !index || index > m.layers)
+      sheet = {canvas,bleedX:x/width,bleedY:y/height}
+      this.sheets.set(index, sheet)
+    }
+    const x = sheet.bleedX * w
+    const y = sheet.bleedY * h
+    ctx.save()
+    ctx.transform(1, face.skew/w, 0, 1, face.x, face.y - face.skew/2)
+    ctx.drawImage(sheet.canvas, -x, -y, w + 2 * x, h + 2 * y)
+    ctx.restore()
+  }
+}
+
 /** Static optical fibers and crystalline sheets are cached between camera changes. */
-export function overview(ctx: Pen, v: View, m: Model, p: Projection, skin: number, quick = false) {
+export function overview(ctx: Pen, v: View, m: Model, p: Projection, skin: number, quick = false, cache = new Crystals()) {
   const { w, h } = v
   for (let i = 0; i < 5; i++) {
     const t = i / 4
     const a = p.project(t * (m.layers + 1), .5, .5)
+    if (a.x < -w * .3 || a.x > w * 1.3) continue
     glow(ctx, a.x, a.y, w * .25, h * .55, colorAt(skin, t), .058)
   }
   const n = m.layers + 1
   const high = !quick
   const detail = p.pitch > 20
-  const qty = p.mobile ? 36 : high ? (detail ? 175 : 18) : (detail ? 45 : 8)
+  const qty = p.mobile ? 36 : high ? (detail ? 175 : 18) : (detail ? 42 : 3)
   for (let i = p.first; i <= p.last + 1; i++) {
     const end = i === 0 || i === n + 1
     const c = colorAt(skin, (i - .5) / n)
     ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
+    if (high) ctx.globalCompositeOperation = 'lighter'
     for (let j = 0; j < (end ? (p.mobile ? 58 : high ? 235 : 80) : qty); j++) {
       const f = filament(p, m, i, j)
       const intensity = noise(i * 13313 + j + 66)
@@ -162,7 +207,7 @@ export function overview(ctx: Pen, v: View, m: Model, p: Projection, skin: numbe
       }
     }
     ctx.restore()
-    if (i <= p.last) film(ctx, p.plate(i), colorAt(skin, i / n), i * 99371, high, i === 0 || i === n)
+    if (i <= p.last) cache.draw(ctx,v,m,p.plate(i),colorAt(skin,i/n),skin)
   }
   for (const output of [false, true]) {
     const a = terminus(p, m, output)

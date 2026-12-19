@@ -18,7 +18,7 @@ export function distanceToRect(x: number, y: number, r: Rect) {
   return Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h))
 }
 
-const integers = new Intl.NumberFormat('en-US')
+const integers = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 export const full = (n: number) => integers.format(n)
 export function short(n: number, precision = 1) {
   const scale = Math.min(4, Math.floor(Math.log10(Math.max(1, n)) / 3))

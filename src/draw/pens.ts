@@ -12,18 +12,28 @@ export function surface(canvas: HTMLCanvasElement, { w, h, dpr }: View, alpha = 
   return ctx
 }
 
+const halos = new Map<string, HTMLCanvasElement>()
 export function glow(ctx: Pen, x: number, y: number, w: number, h: number, c: RGB, a: number) {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(w, h)
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-  g.addColorStop(0, ink(c, a))
-  g.addColorStop(.26, ink(c, a * .55))
-  g.addColorStop(.65, ink(c, a * .12))
-  g.addColorStop(1, ink(c, 0))
-  ctx.fillStyle = g
-  ctx.fillRect(-1, -1, 2, 2)
-  ctx.restore()
+  const k = c.join()
+  let sprite = halos.get(k)
+  if (!sprite) {
+    sprite = document.createElement('canvas')
+    sprite.width = sprite.height = 112
+    const pen = sprite.getContext('2d')!
+    const g = pen.createRadialGradient(56, 56, 0, 56, 56, 56)
+    g.addColorStop(0, ink(c))
+    g.addColorStop(.26, ink(c, .55))
+    g.addColorStop(.65, ink(c, .12))
+    g.addColorStop(1, ink(c, 0))
+    pen.fillStyle = g
+    pen.fillRect(0, 0, 112, 112)
+    if (halos.size >= 225) halos.clear()
+    halos.set(k, sprite)
+  }
+  const opacity = ctx.globalAlpha
+  ctx.globalAlpha = a * opacity
+  ctx.drawImage(sprite, x - w, y - h, w * 2, h * 2)
+  ctx.globalAlpha = opacity
 }
 
 export function line(ctx: Pen, points: Point[], color: string, width = 1) {
