@@ -157,6 +157,12 @@ test('settings, presentation, sources and help close cleanly', async ({ page }) 
   await page.keyboard.press('Escape')
   await page.locator('#help').click()
   await expect(page.locator('#modal')).toContainText('Find one weight')
+  const licenses = page.locator('#modal details.licenses')
+  await expect(licenses).toHaveCount(3)
+  await expect(licenses.nth(0)).toContainText('Copyright (c) 2026 TedYav')
+  await expect(licenses.nth(1)).toContainText('The Inter Project Authors')
+  await expect(licenses.nth(2)).toContainText('Copyright 2017 IBM Corp.')
+  await expect(page.locator('#modal')).toContainText('Chris Wellons')
   await page.locator('#modal .close').click()
 })
 
@@ -315,8 +321,44 @@ test('the common scale can move between all six stops, pause, scrub and return',
   await expect(page.locator('#countdown')).toContainText('315,445 years')
   await page.keyboard.press('Escape')
   await expect(page.locator('#modal')).toBeHidden()
+  // Reproduce WebKit's occasional key delivery to the just-hidden range.
+  await page.locator('#measure').dispatchEvent('keydown', { key: 'c', bubbles: true })
+  await expect(page.locator('#discs')).toBeVisible()
+  await page.locator('.close').click()
   await page.keyboard.press('c')
   await expect(page.locator('#discs')).toBeVisible()
   await page.locator('.close').click()
   await expect(page.locator('#model-name')).toHaveText('GPT-2 Small')
+})
+
+test('compact phones leave room for closing the experiment and for the selected weight', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await choose(page, 4)
+  await page.locator('#demo-weight').click()
+  const collision = await page.locator('#modal').evaluate((dialog) => {
+    const close = dialog.querySelector('button.close')!.getBoundingClientRect()
+    return Array.from(dialog.querySelectorAll('.eyebrow,h2')).some((title) => {
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      return Array.from(range.getClientRects()).some(
+        (r) => r.right > close.left - 4 && r.bottom > close.top - 4 && r.top < close.bottom + 4,
+      )
+    })
+  })
+  expect(collision).toBe(false)
+  await page.locator('#modal .close').click()
+  await page.keyboard.press('0')
+  await page.setViewportSize({ width: 802, height: 293 })
+  await choose(page, 3)
+  await page.locator('#levels button').last().click()
+  await frame(page)
+  const card = (await page.locator('.equation-card').boundingBox())!
+  const stage = (await page.locator('#stage').boundingBox())!
+  expect(card.x).toBeGreaterThan(stage.x + stage.width / 2 + 32)
+  await page.keyboard.press('0')
+  await page.locator('#hello').click()
+  await page.locator('#play-toggle').click()
+  await seek(page, 32)
+  await expect(page.locator('#memo .memo-note')).toBeVisible()
+  await fits(page, '#memo')
 })

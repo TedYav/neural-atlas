@@ -222,6 +222,7 @@
   #memo h3, .bar b { font-size: 10px }
   .bar { line-height: 1.35; font-size: 10px }
   .memo-note { display: none }
+  #memo[data-diagram="multiply"] .memo-note { display: block; font-size: 11px; margin-top: 3px }
   .figure { font-size: 15px }
   #time-controls #play-toggle { width: 32px; height: 32px }
 }

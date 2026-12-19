@@ -2,6 +2,7 @@
   "name": "nn-visualizer",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "Neural Atlas — an interactive journey from a whole transformer to one parameter",
   "engines": { "node": ">=22.13.0" },

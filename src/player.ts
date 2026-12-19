@@ -308,6 +308,7 @@ export function updatePlayer(tl: Timeline, lens: Lens) {
         : tl.motion.repeat)
   if (el('memo').dataset.key !== memoKey) {
     el('memo').dataset.key = memoKey
+    el('memo').dataset.diagram = beat.diagram
     el('memo').innerHTML = memo(tl)
   }
   text('run-scale', magnification(lens.cam.zoom))

@@ -124,7 +124,9 @@ export function helpContent() {
     <h3>What am I seeing?</h3>
     <p>Parameters are the numbers the model learns. During inference they stay fixed as the moving signal changes. During training the model adjusts them to reduce errors.</p>
     <p>A head is one way to gather context. A matrix is a table of numbers. Zoom into one row to see how a single neuron combines its inputs.</p>
-    <p>At the deepest scale, mint means positive and coral means negative. Select Pocket GPT to try changing one real weight and see how the prediction shifts.</p>`
+    <p>At the deepest scale, mint means positive and coral means negative. Select Pocket GPT to try changing one real weight and see how the prediction shifts.</p>
+    <h3>Credits and licenses</h3>
+    <p>Neural Atlas by TedYav. Inter by the Inter Project Authors and IBM Plex Mono by IBM are bundled via Fontsource. The drawing code adapts Chris Wellons’s public-domain <code>lowbias32</code> routine. Model sources are in each model’s info panel.</p>`
 }
 
 export function readout(lens: Lens, { signal = 0, value, output }: import('./experiment.ts').Reading) {

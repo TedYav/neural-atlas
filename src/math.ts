@@ -37,7 +37,8 @@ export function magnification(z: number) {
   return (z < 10 ? z.toFixed(1) : z < 1e6 ? full(z) : short(z, 2)) + '×'
 }
 
-// Two integer multiplies mix the low and high words so a 10T atlas doesn't repeat every 2^32.
+// Fold in the high word before Chris Wellons's public-domain lowbias32 mixer
+// so the 10T atlas doesn't repeat every 2^32 addresses. See CREDITS.md.
 export function hash32(n: number) {
   n = (n | 0) ^ Math.imul(Math.floor(n / 4294967296), 0x9e3779b1)
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d)

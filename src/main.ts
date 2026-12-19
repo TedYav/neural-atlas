@@ -1,6 +1,7 @@
 import './style.css'
 import './panels.css'
 import './player.css'
+import projectLicense from '../LICENSE?raw'
 import interLicense from '@fontsource-variable/inter/LICENSE?raw'
 import plexLicense from '@fontsource/ibm-plex-mono/LICENSE?raw'
 import { into, type Path, type Region } from './atlas.ts'
@@ -152,11 +153,21 @@ function openInfo(about: boolean) {
     (about ? modelInfo(lens.model) : helpContent())
   modal.setAttribute('aria-label', about ? 'Model details' : 'How to explore')
   if (!about) {
-    const licenses = document.createElement('details')
-    licenses.className = 'terms licenses'
-    licenses.innerHTML = '<summary>Font licenses</summary><pre></pre>'
-    licenses.querySelector('pre')!.textContent = interLicense + '\n' + plexLicense
-    modal.append(licenses)
+    const notices = [
+      ['Neural Atlas · MIT', projectLicense],
+      ['Inter · SIL Open Font License', interLicense],
+      ['IBM Plex Mono · SIL Open Font License', plexLicense],
+    ]
+    for (const [title, body] of notices) {
+      const license = document.createElement('details')
+      license.className = 'terms licenses'
+      const summary = document.createElement('summary')
+      const pre = document.createElement('pre')
+      summary.textContent = title
+      pre.textContent = body
+      license.append(summary, pre)
+      modal.append(license)
+    }
   }
   modal.showModal()
   modal.scrollTop = 0
@@ -622,7 +633,10 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
-  if ((e.target as Element).closest('select,input,textarea,[contenteditable]')) return
+  // WebKit can still target a slider for one key after its dialog closes.
+  // Only an editor that is still on screen should consume app shortcuts.
+  const editor = (e.target as Element).closest('select,input,textarea,[contenteditable]')
+  if (editor?.getClientRects().length) return
   const key = e.key.toLowerCase()
   if (key === ' ' && (e.target as Element).closest('button') && !timeline) return
   if (timeline && (key === 'arrowright' || key === 'arrowleft')) {
