@@ -30,7 +30,8 @@ export function modelMenu(current: Model) {
       <small>${m.maker} · ${m.layers} layers · ${m.experts > 1 ? `${m.active} of ${m.experts} experts` : 'Dense'}</small></span>
       <span class="model-count">${c.total < 10000 ? full(c.total) : short(c.total)}</span>${current === m ? icon('check') : ''}</button>`
         })
-        .join(''),
+        .join('') +
+      `<button id="compare">${icon('focus')} Compare model sizes</button>`,
   )
 }
 
@@ -81,7 +82,7 @@ export class Hud {
     const count = m.experts > 1 ? `<b>${short(c.active)}</b> active` : `<b>${m.heads}</b> heads per layer`
     html(
       'stats',
-      `<span><b>${c.total < 10000 ? full(c.total) : short(c.total)}</b> parameters</span><span><b>${m.layers}</b> layers</span><span>${count}</span>`,
+      `<span><button id="size-info" data-tip="Compare model sizes · C"><b>${c.total < 10000 ? full(c.total) : short(c.total)}</b> parameters</button></span><span><b>${m.layers}</b> layers</span><span>${count}</span>`,
     )
     el('model').setAttribute('aria-label', `Choose model, currently ${m.name}`)
     el('identity').classList.toggle('imagined', m.data === 'hypothetical')

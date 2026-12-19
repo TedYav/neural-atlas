@@ -114,6 +114,7 @@ export function helpContent() {
     <div><dt>Zoom in or out</dt><dd>+ / −</dd></div>
     <div><dt>Jump or slide between scales</dt><dd>Bottom ruler</dd></div>
     <div><dt>Return to the model</dt><dd>0</dd></div>
+    <div><dt>Compare model sizes</dt><dd>C</dd></div>
     <div><dt>Auto zoom in or back out</dt><dd>Z</dd></div>
     <div><dt>Presentation mode</dt><dd>P</dd></div>
     <div><dt>Pause or resume</dt><dd>Space</dd></div>

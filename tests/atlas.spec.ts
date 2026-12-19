@@ -293,3 +293,30 @@ test('changing overview style preserves the same parameter and supports the larg
   await seek(page, 9)
   await expect(page.locator('.expert-city .on')).toHaveCount(2)
 })
+
+test('the common scale can move between all six stops, pause, scrub and return', async ({ page }) => {
+  await page.locator('#size-info').click()
+  await expect(page.locator('#capacity')).toHaveText('9,954,672,001,024')
+  for (const [i, expected] of [
+    '1',
+    '2,976',
+    '124,439,808',
+    '46,702,792,704',
+    '405,853,388,800',
+    '9,954,672,001,024',
+  ].entries()) {
+    await page.locator(`[data-disc="${i}"]`).click()
+    await expect(page.locator('#capacity')).toHaveText(expected)
+  }
+  await page.locator('#sweep').click()
+  await page.locator('#sweep').click()
+  await expect(page.locator('#sweep')).toHaveText('Resume')
+  await page.locator('#measure').press('End')
+  await expect(page.locator('#countdown')).toContainText('315,445 years')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#modal')).toBeHidden()
+  await page.keyboard.press('c')
+  await expect(page.locator('#discs')).toBeVisible()
+  await page.locator('.close').click()
+  await expect(page.locator('#model-name')).toHaveText('GPT-2 Small')
+})

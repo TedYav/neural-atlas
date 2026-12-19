@@ -7,6 +7,7 @@ import { into, type Path, type Region } from './atlas.ts'
 import { Experiment, Lab, type Mode } from './experiment.ts'
 import { mountPlayer, nextBeat, removePlayer, updatePlayer } from './player.ts'
 import { Timeline, drift } from './timeline.ts'
+import { compare } from './compare.ts'
 import { home } from './view.ts'
 import { Scene, targetAt } from './draw/scene.ts'
 import { space } from './draw/overview.ts'
@@ -473,6 +474,11 @@ document.addEventListener('click', (e) => {
     redraw()
     return
   }
+  if (button.id === 'compare' || button.id === 'size-info') {
+    closeMenu()
+    compare(modal, lens, state)
+    return
+  }
   if (button.id === 'ambient') {
     ambient()
     return
@@ -629,6 +635,7 @@ document.addEventListener('keydown', (e) => {
   else if (key === '+' || key === '=') nudge(2)
   else if (key === '-') nudge(0.5)
   else if (key === 'f') void fullscreen()
+  else if (key === 'c' && !cinema) compare(modal, lens, state)
   else if (key === 'z' && !timeline && !cinema) autoZoom()
   else if (key === 'p' && !timeline) cinema ? leave() : ambient()
   else if (key === '?') openInfo(false)
