@@ -90,7 +90,7 @@ test('hello timeline can pause, scrub and return to exploration',async ({page})=
   await expect(page.locator('#play-toggle')).toHaveAttribute('aria-label','Play')
   await page.locator('#follow').click()
   await seek(page,32)
-  await expect(page.locator('#beat-title')).toHaveText('A single multiplication')
+  await expect(page.locator('#beat-title')).toHaveText('One tiny multiplication')
   await expect(page.locator('#memo')).toContainText('Contribution')
   await expect(page.locator('#run-scale')).not.toHaveText('1.0×')
   await seek(page,60)

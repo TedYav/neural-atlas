@@ -28,7 +28,7 @@ export function explanation(m: Model, r: Region) {
       'Look up a list of numbers for each token. Position will enter later, in attention.'
     case 'output': return m.tied ? 'Normalize the result and reuse the embedding table to score every possible next token.' :
       'Normalize the result and score every possible next token.'
-    case 'layer': return 'Attention collects context. A feedforward network finds patterns. Both add their updates to the original signal.'
+    case 'layer': return 'Hover or tap a head to see which tokens it draws on. The brighter the arc, the stronger the attention.'
     case 'attention': return 'Attention heads work in parallel. Each mixes information from the current token and earlier tokens.'
     case 'feed': return m.experts > 1 ?
       `Only ${m.active} of these ${m.experts} experts process a given token. The router blends their answers.` :
@@ -42,9 +42,9 @@ export function explanation(m: Model, r: Region) {
     case 'unit': {
       const kind = r.tensor!.kind
       if (isNorm(kind)) return 'One learned number for each feature in the token vector.'
-      if (isEmbedding(kind)) return 'One row of the lookup table. Each dot is one stored number.'
+      if (isEmbedding(kind)) return 'One row of the lookup table. Zoom into the colored dots to read the stored numbers.'
       if (kind === 'logits') return 'Multiply the final token vector by these weights and add the products to get one score.'
-      return `Multiply each input by its weight, then add the results${r.tensor!.bias ? ' and a bias' : ''}. Each dot is one number.`
+      return `Multiply each input by its weight, then add the results${r.tensor!.bias ? ' and a bias' : ''}. Zoom into the dots to read the numbers.`
     }
     case 'weight': return 'One learned number among ' + full(counts(m).total) + '.'
   }
@@ -58,7 +58,7 @@ export function modelInfo(m: Model) {
   const total = (n: number) => full(n)
   const rows = [
     ['Unique parameters', total(c.total)],
-    ['Token & position tables', total(c.embedding)],
+    [m.positions?'Token & position tables':'Token table', total(c.embedding)],
     [`${m.layers} blocks × ${total(c.layer)}`, total(c.layer * m.layers)],
     [m.tied ? 'Final norm · shared output table' : 'Final norm & output table', total(c.output)],
     ['Numbers per token', total(m.width)],
@@ -69,7 +69,7 @@ export function modelInfo(m: Model) {
     <h2>${m.name}</h2><p>${m.description}</p>
     <dl class="facts">${rows.map(([key,val])=>`<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
     ${m.experts > 1 ? `<h3>${short(c.active)} active per token</h3>
-      <p>About ${(100*c.active/c.total).toFixed(1)}% of the model is active for a single token. A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. Only the requested rows are read.</p>` : ''}
+      <p>About ${(100*c.active/c.total).toFixed(1)}% of the model is active for a single token. A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. The input lookup uses only the requested rows.</p>` : ''}
     <h3>How much work goes into “Hi!”?</h3>
     <p>For this one-token greeting and two-token reply, the illustrated architecture uses ${full(helloWork(m))} multiplications in its matrix operations. That counts the attention projections, scores and weighted values, feedforward layers, any router and selected experts, and the vocabulary scores.</p>
     <p>We count one pass for “hello” and one for “Hi”, reusing earlier keys and values. This is an arithmetic count for the pictured layout. It excludes operations such as normalization, activations and sampling. A real chat may also include instructions, formatting and a longer history.</p>

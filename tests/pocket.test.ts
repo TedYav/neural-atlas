@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { makePlate, type Region } from '../src/atlas.ts'
 import { counts, pocket, vocabulary } from '../src/models.ts'
-import { evaluate, examples, learn, predict, tensorKey, trainingStep } from '../src/pocket.ts'
+import { decoder, evaluate, examples, learn, predict, tensorKey, trainingStep } from '../src/pocket.ts'
 
 const w = learn()
 const top = (p: Float64Array) => vocabulary[p.indexOf(Math.max(...p))]
@@ -74,5 +74,28 @@ test('one real gradient step reduces loss without mutating its snapshot', () => 
     assert.ok(after.loss < before.loss)
     assert.ok(after.probabilities[after.target] > before.probabilities[before.target])
     assert.ok(next.every((x,i)=>x === w[i]-rate*before.gradients[i]))
+  }
+})
+
+
+test('the live decoder retains actual KV objects and matches a fresh pass at every depth',()=>{
+  for(const loops of [1,2,3,4]) {
+    const append=decoder(w,loops)
+    const p=append(['The','sky'])
+    const q=append(['is'])
+    const r=append(['blue'])
+    assert.equal(p.inputs.length,2)
+    assert.equal(q.inputs.length,3)
+    assert.deepEqual(q.probabilities,predict(w,['The','sky','is'],loops).probabilities)
+    assert.deepEqual(r.probabilities,predict(w,['The','sky','is','blue'],loops).probabilities)
+    for(let visit=0;visit<pocket.layers*loops;visit++) for(let i=0;i<pocket.heads;i++) {
+      const before=p.attention[visit][i]
+      const after=r.attention[visit][i]
+      assert.equal(before.keys.length,2)
+      assert.equal(after.keys.length,4)
+      assert.strictEqual(before.keys[0],after.keys[0])
+      assert.strictEqual(before.values[1],after.values[1])
+      assert.strictEqual(q.attention[visit][i].keys[2],after.keys[2])
+    }
   }
 })

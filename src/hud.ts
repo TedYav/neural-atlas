@@ -5,7 +5,7 @@ import { overviewLabels } from './labels.ts'
 import { clamp, full, magnification, short, smooth } from './math.ts'
 import { counts, models, type Model } from './models.ts'
 import type { Lens, Stop } from './navigate.ts'
-import type { Contents } from './draw/details.ts'
+import { signed, type Contents } from './draw/details.ts'
 import { countInView } from './scope.ts'
 import { palettes } from './draw/color.ts'
 
@@ -132,7 +132,7 @@ export class Hud {
 
   private scale(lens: Lens) {
     const { stops, level, cam } = lens
-    const key = stops.map(s=>s.label).join()
+    const key = stops.map(s=>s.label).join()+String(lens.view.w < 700)
     const n = stops.length - 1
     if (this.levelKey !== key) {
       this.levelKey = key
@@ -155,12 +155,17 @@ export class Hud {
     el('scale').style.setProperty('--progress',`${(index + t) / n * 100}%`)
   }
 
-  hint(lens: Lens, target?: Region, x = 0, y = 0) {
+  hint(lens: Lens, target?: Region, x = 0, y = 0, contents?: Contents) {
     const h = el('hint')
     h.hidden = !target
     if (!target) return
     const name = target.tensor && isNorm(target.tensor.kind) && target.role === 'weight' ? 'Normalization weight' : target.title
-    html('hint',`<b>${name}</b> <span>${inspectText(target)}</span>`)
+    const explain = target.role==='attention' || target.role==='feed' || target.role==='expert'
+      ? `<p>${explanation(lens.model,target)}</p>` : ''
+    const scalar = target.role==='weight' && contents ? contents.inspect?.(target.tensor!,target.start) : undefined
+    const result = scalar ? ` · ${signed(scalar.value)}` : ''
+    const product = scalar?.signal !== undefined ? `<p>Input ${signed(scalar.signal,4)} → ${signed(scalar.signal*scalar.value,6)}</p>` : ''
+    html('hint',`<b>${name}${result}</b> <span>${inspectText(target)}</span>${explain}${product}`)
     h.style.left = `${clamp(x+14,10,lens.view.w-h.offsetWidth-10)}px`
     h.style.top = `${y > lens.view.h - h.offsetHeight - 26 ? y - h.offsetHeight - 14 : y + 18}px`
   }

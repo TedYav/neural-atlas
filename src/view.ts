@@ -30,10 +30,11 @@ export function projection(m: Model, v: View, cam: Camera) {
   const pitch = step * cam.zoom
   const detail = smooth(1, layerZoom, cam.zoom)
   const turn = smooth(1, Math.min(4.5, layerZoom), cam.zoom)
-  const cy = h * (playingSmall ? .48 : mobile ? lerp(h < 480 ? .63 : .59, .53, turn) : lerp(.52, .53, turn))
-  const rise = Math.min(w * (mobile ? .60 : .22), drawable * (mobile ? playingSmall ? .44 : .39 : .32))
+  const cy = h * (playingSmall ? .48 : mobile ? lerp(.59, .53, turn) : lerp(.52, .53, turn))
+  const wide = mobile ? Math.min(.41 * w, (playingSmall ? .45 : .32) * drawable) : Math.min(.31 * w, .45 * h)
+  const roomForLabel = mobile && !playingSmall ? (.41*h - .39*wide - 38) / (m.layers<5 ? .675 : .59) : Infinity
+  const rise = Math.min(w * (mobile ? .60 : .22), drawable * (mobile ? playingSmall ? .44 : .39 : .32), roomForLabel)
   const slope = -(1 - detail) * rise / span
-  const wide = mobile ? Math.min(.41 * w, (playingSmall ? .45 : .36) * drawable) : Math.min(.31 * w, .45 * h)
   const high = (mobile ? Math.min((playingSmall ? .83 : .55) * drawable, w * 1.02) : .62 * h)
   const height = cam.zoom >= layerZoom
     ? high * cam.zoom / layerZoom

@@ -27,12 +27,12 @@ export function overviewLabels(m: Model, v: View, p: Projection, skin: number) {
   if (!p.mobile) {
     const h = Math.max(40, Math.min(75, v.h * .105))
     const small = v.w < 1070
-    if (v.h > 430 && v.w > 766) leader(0, p.project(0, .27, .06), small ? -22 : -36, -h, small || m.layers<5 ? 'Embedding' : 'Token embedding')
+    if (v.h > 430 && v.w > 766) leader(0, p.project(0, m.layers<5 ? .47 : .27, .06), small ? -20 : -36, -h, small || m.layers<5 ? 'Embedding' : 'Token embedding')
     if (v.h > 440) {
       const i = v.w < 1380 || m.layers<5 ? Math.ceil(m.layers * .62) : block
       leader(i, p.project(i, .28, .045), -26, -h, `Transformer blocks <b>×${m.layers}</b>`)
     }
-    if (v.w > 810) leader(n, p.project(n, .63, .95), 31, h, 'Output layer')
+    if (v.w > 810) leader(n, p.project(n, m.layers<5 ? .45 : .63, .95), 29, h, 'Output layer')
     if (p.pitch > 31 && v.h > 355) {
       for (let i = 1; i < n; i++) {
         const a = p.project(i, .72, 1)
@@ -43,7 +43,7 @@ export function overviewLabels(m: Model, v: View, p: Projection, skin: number) {
   if (p.mobile && v.h > 480) {
     leader(block, p.project(block, .78, .96), 21, 48, `Blocks <b>×${m.layers}</b>`)
   }
-  for (const [q, output] of [[first, false], [last, true]] as const) {
+  if (v.h>270 || p.mobile) for (const [q, output] of [[first, false], [last, true]] as const) {
     labels.push(`<button class="tip-node" data-plate="${output ? n : 0}" style="left:${Math.max(34, Math.min(v.w-34,q.x))}px;top:${q.y + (p.mobile ? (output ? -1 : 1) * (p.height * .39 + 20) : (output ? 30 : -30))}px;--c:${color(output ? n : 0)}">${output ? 'Output' : 'Input'}</button>`)
   }
   return `<svg width="100%" height="100%" fill="none" aria-hidden="true">${paths.join('')}</svg>` + labels.join('')

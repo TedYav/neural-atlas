@@ -1,6 +1,8 @@
 import './style.css'
 import './panels.css'
 import './player.css'
+import interLicense from '@fontsource-variable/inter/LICENSE?raw'
+import plexLicense from '@fontsource/ibm-plex-mono/LICENSE?raw'
 import { into, type Path, type Region } from './atlas.ts'
 import { Experiment, Lab, type Mode } from './experiment.ts'
 import { mountPlayer, nextBeat, removePlayer, updatePlayer } from './player.ts'
@@ -35,6 +37,7 @@ let lab = labFor(lens.model)
 let hud = new Hud(lens.model)
 let moving = !reduced.matches
 let dirty = true
+let overlayDirty = false
 let quick = false
 let nowRequest = 0
 let last = 0
@@ -50,6 +53,7 @@ const state: Contents = {
   labels: true,
   value: lab.value,
   inspect:lab.inspect,
+  attention:lab.attention,
 }
 
 function request() {
@@ -67,7 +71,7 @@ function frame(now: number) {
   const flight = !!lens.flight && lens.flight.pause === undefined
   const dt = last ? clamp((now-last) / 1000,0,.5) : 0
   const animate = !!timeline?.playing || cinema || flight || gestures.active
-  if (dirty || quick || animate || dt >= .03 || state.highlight) {
+  if (dirty || overlayDirty || quick || animate || dt >= .03) {
     last = now
     if (moving) seconds += Math.min(.09,dt)
     let tracking = false
@@ -101,6 +105,7 @@ function frame(now: number) {
       quick = active
     }
     scene.animate(lens,state,timeline?.time ?? seconds,timeline?.motion)
+    overlayDirty = false
   }
   if (animate || (moving && !timeline) || quick) request()
 }
@@ -127,7 +132,15 @@ function openInfo(about: boolean) {
   hover()
   modal.innerHTML = `<button class="close" aria-label="Close">${icon('close')}</button>` + (about ? modelInfo(lens.model) : helpContent())
   modal.setAttribute('aria-label',about ? 'Model details' : 'How to explore')
+  if (!about) {
+    const licenses = document.createElement('details')
+    licenses.className = 'terms licenses'
+    licenses.innerHTML = '<summary>Font licenses</summary><pre></pre>'
+    licenses.querySelector('pre')!.textContent = interLicense+'\n'+plexLicense
+    modal.append(licenses)
+  }
   modal.showModal()
+  modal.scrollTop = 0
 }
 
 function hover(pos?: Point) {
@@ -135,7 +148,8 @@ function hover(pos?: Point) {
   canvas.style.cursor = target ? 'pointer' : ''
   if (state.highlight === target && !target) return
   state.highlight = target
-  hud.hint(lens,state.labels && !timeline ? target : undefined,pos?.x,pos?.y)
+  overlayDirty = true
+  hud.hint(lens,state.labels && !timeline ? target : undefined,pos?.x,pos?.y,state)
   request()
 }
 
@@ -196,6 +210,7 @@ function setModel(m: Model) {
   lab = labFor(m)
   state.value = lab.value
   state.inspect = lab.inspect
+  state.attention = lab.attention
   hud = new Hud(m)
   if (mode) start(mode)
   else el('model').focus({preventScroll:true})
@@ -318,6 +333,7 @@ function start(mode: Mode) {
   timeline.follow = following ?? (timeline.follow && !reduced.matches)
   state.value = e.value
   state.inspect = e.inspect
+  state.attention = e.attention
   state.route = e.model.experts > 1 ? e.route : undefined
   lens.select(e.path)
   mountPlayer(timeline)
@@ -340,6 +356,7 @@ function leave() {
   activeMode('explore')
   state.value = lab.value
   state.inspect = lab.inspect
+  state.attention = lab.attention
   state.route = undefined
   lens = new Lens(lab.model,measure())
   scene = new Scene(lens.view,state.skin)

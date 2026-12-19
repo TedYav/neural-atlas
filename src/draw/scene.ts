@@ -1,9 +1,10 @@
-import { beacon, wave, type Signal } from './activity.ts'
+import { beacon, contribution, wave, type Signal } from './activity.ts'
 import type { Region } from '../atlas.ts'
 import { clamp, noise, smooth, type Point } from '../math.ts'
 import type { Lens } from '../navigate.ts'
 import type { View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
+import { contextDiagram } from './context.ts'
 import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
 import { glow, light, surface, type Pen } from './pens.ts'
@@ -61,6 +62,8 @@ export class Scene {
     if (t > 0) {
       ctx.globalAlpha = t
       this.inner(lens, state, seconds, motion)
+      contextDiagram(ctx,lens,state,seconds)
+      contribution(ctx,lens,state,seconds,motion)
       ctx.globalAlpha = 1
     }
     if (lens.flight?.auto || motion?.pin) beacon(ctx, lens, motion?.reverse ? [255,104,151] : undefined,
@@ -137,7 +140,8 @@ export function targetAt(lens: Lens, pos: Point) {
     const b = node.box
     if (u < b.x || u > b.x + b.w || v < b.y || v > b.y + b.h) break
     const size = Math.min(b.w * p.width, b.h * p.height)
-    if (size < (node.role === 'weight' ? 5 : node.role === 'unit' ? 9 : 16)) break
+    const tile = node.role === 'head' || node.role === 'expert' || node.role === 'kv'
+    if (size < (node.role === 'weight' ? 5 : tile ? 6 : node.role === 'unit' ? 9 : 16)) break
     if (target.role === 'expert' || target.role === 'head' || target.role === 'kv') {
       if (target.box.w * p.width < 175) break
     }

@@ -122,10 +122,12 @@ export function makePlate(m: Model, plate: number): Region {
   }
   const sameHeads = m.kv === m.heads
   function attention(box: Rect) {
-    const heads = packing(sub(box, .025, .225, .95, sameHeads ? .572 : .39), m.heads, 1.37)
-    const shared = packing(sub(box, .025, .64, .95, .157), m.kv, 1)
+    const heads = packing(sub(box, .025, .418, .95, sameHeads ? .435 : .296), m.heads, 1.37)
+    heads.rows = m.heads===3 ? 1 : m.heads===12 ? 3 : m.heads===32 ? 4 : 8
+    const shared = packing(sub(box, .025, .719, .95, .134), m.kv, 1)
+    shared.rows = 1
     return group('attention', 'Self-attention', box, () => {
-      const kids = [norm('norm1', sub(box, .037, .123, .926, .072))]
+      const kids = [norm('norm1', sub(box, .037, .108, .926, .061))]
       for (let i = 0; i < m.heads; i++) {
         const b = pad(cell(heads, i), .055, .068)
         kids.push(group('head', `Head ${number(i)}`, b, () => {
@@ -144,7 +146,7 @@ export function makePlate(m: Model, plate: number): Region {
           ], i))
         }
       }
-      kids.push(tensor('mix', sub(box, .037, .837, .926, .125), d, d, m.affine))
+      kids.push(tensor('mix', sub(box, .037, .876, .926, .09), d, d, m.affine))
       return kids
     })
   }
@@ -159,12 +161,13 @@ export function makePlate(m: Model, plate: number): Region {
   }
   function feed(box: Rect) {
     return group('feed', m.experts === 1 ? 'Feedforward' : 'Mixture of experts', box, () => {
-      const kids = [norm('norm2', sub(box, .037, .123, .926, .072))]
+      const kids = [norm('norm2', sub(box, .037, .108, .926, .061))]
       if (m.experts === 1) {
-        return kids.concat(feedforward(sub(box, .037, .24, .926, .722)))
+        return kids.concat(feedforward(sub(box, .037, .43, .926, .532)))
       }
       kids.push(tensor('route', sub(box, .037, .235, .926, .103), m.experts, d))
       const g = packing(sub(box, .025, .38, .95, .6), m.experts, 1.5)
+      g.rows = m.experts===8 ? 2 : 8
       for (let i = 0; i < m.experts; i++) {
         const b = pad(cell(g, i), .055, .068)
         kids.push(group('expert', `Expert ${number(i)}`, b, () => feedforward(sub(b, .045, .245, .91, .675)), i))

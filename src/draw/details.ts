@@ -11,6 +11,7 @@ export const negative = rgb('#ff898e')
 const white = rgb('#edf4ff')
 
 export interface Contents {
+  attention?: import('../experiment.ts').AttentionAt
   inspect?: import('../experiment.ts').Inspect
   value: (t: Tensor, i: number) => number
   labels: boolean
@@ -313,8 +314,10 @@ function residual(ctx: Pen, r: Rect, c: RGB, labels: boolean) {
   }
   if (labels && r.w > 170 && r.h > 230) {
     ctx.fillStyle = '#0c1220'
-    ctx.fillRect(mid - 52, track - 8, 104, 16)
-    caption(ctx, mid, track, 'Residual path', 11, ink(tint(c,.34)), 'center')
+    const wide = r.w > 300
+    const width = wide ? 180 : 104
+    ctx.fillRect(mid - width/2, track - 8, width, 16)
+    caption(ctx, mid, track, wide ? 'Residual · add the original signal' : 'Residual path', 11, ink(tint(c,.34)), 'center')
   }
 }
 
@@ -373,7 +376,7 @@ function group(d: Context, node: Region, c: RGB) {
         const text = module ? (w > 142 ? title : role === 'attention' ? 'Attn' : node.children.length > 4 ? 'MoE' : 'FFN') :
           (w < 65 ? (role === 'kv' ? 'KV' : expert ? 'E' : 'H') + (node.index+1) : title)
         const pad = Math.max(4, w * .04)
-        const ty = y + h * (module ? .062 : .124)
+        const ty = y + h * (module ? .055 : .124)
         const metric = module ? (role === 'attention' ? `${node.children.filter(b => b.role === 'head').length} heads` :
           node.children.length > 4 ? `${node.children.length-2} experts` : `${full(node.children[1].tensor!.rows)} units`) : short(node.count)
         if (ty - y >= size * .45) {

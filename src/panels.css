@@ -221,3 +221,24 @@
 }
 #scale { cursor: ew-resize; touch-action: none }
 #scale:active #levels button { cursor: ew-resize }
+.licenses pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px }
+#hint p { margin-top: 6px; max-width: 225px; line-height: 1.4; color: #d0d7e5 }
+.trail { width: fit-content }
+@media (max-height: 460px) and (min-width:531px) {
+  #identity { top: 9px }
+  #model { font-size: 21px }
+  #stats { font-size: 11px }
+  #hello { margin-top: 8px; padding: 5px 9px; min-height: 0; height: 28px; font-size: 11px }
+  #demo-weight { position: fixed; bottom: calc(var(--dock) + 5px); right: 8px; font-size: 11px }
+  #identity.imagined::after { display:none }
+  .equation-card { bottom: 5px; padding: 5px 12px }
+  .equation-card .address { display: none }
+  .equation-card .try-weight { font-size: 11px; margin-top: 5px }
+}
+@media (max-height: 410px) and (min-width:531px) and (max-width: 750px) {
+  #identity { display: flex; align-items: center; gap: 10px }
+  #stats { display:none }
+  #hello { margin-top: 0 }
+  #reset { display:none }
+  #scale { width: 46%; left: 56% }
+}

@@ -13,6 +13,7 @@ test('60 second tour reaches the scalar it explains and ends with two tokens', (
     const lens = new Lens(m,v)
     const e = new Experiment(lens,new Lab(m),'hello')
     lens.select(e.path)
+    assert.equal(e.focus.tensor!.kind,'value')
     const t = new Timeline(e)
     assert.equal(t.duration,60)
     assert.deepEqual(t.camera(lens),home(m))
@@ -90,4 +91,21 @@ test('in an illustrated sparse training step only routed experts change', () => 
     return e.value(x.tensor!,x.start) !== lab.value(x.tensor!,x.start)
   })
   assert.deepEqual(updated.map(i=>i.index),e.experts(e.block).sort((a,b)=>a-b))
+})
+
+
+test('the attention strip and the prediction trace use identical shares',()=>{
+  const lab = new Lab(pocket)
+  lab.loops = 2
+  const e = new Experiment(new Lens(pocket,v),lab,'inference')
+  const t=new Timeline(e)
+  for (const time of [0,19]) {
+    t.seek(time)
+    for (let head=0; head<pocket.heads; head++) {
+      const sample=e.attention(2,head)
+      assert.deepEqual(sample.shares,Array.from(e.pass.result!.attention[3][head].weights))
+      assert.equal(sample.tokens.length,time===0?3:4)
+    }
+  }
+  assert.strictEqual(e.passes[0].result!.attention[0][1].values[1],e.passes[1].result!.attention[0][1].values[1])
 })

@@ -19,21 +19,21 @@ function hello(e: Experiment): Beat[] {
   const m = e.model
   const c = counts(m)
   return [
-    beat(0, 'You type “hello”', `A short greeting wakes up a network with ${full(c.total)} learned numbers. Let’s follow it all the way to “Hi!”.`, 'scale'),
-    beat(4.6, 'Turn text into numbers', `A tokenizer breaks text into pieces. Here “hello” is one token. Its row in the embedding table supplies ${full(m.width)} starting numbers.`, 'vector'),
-    beat(9.6, 'One block at a time', `Each sheet is a stage. The moving light is our signal. Each of the ${m.layers} transformer blocks reads what the previous one left behind.`, 'cache'),
-    beat(14.7, 'Many eyes on the same word', `Block ${e.block} has ${m.heads} attention heads working in parallel. With just “hello” in our example, they can only look at that one token.`, 'attention'),
-    beat(20, 'Inside one head', `A query describes what to look for. Keys tell us how well tokens match. Values carry the information they can pass along.`, 'matrix'),
-    beat(24.5, 'Inside one neuron', `This row combines ${full(m.width)} inputs. Multiply each by its own weight and sum the products${m.affine ? ', then add a bias' : ''}.`, 'matrix'),
-    beat(28.5, 'A single multiplication', 'Here it is. One weight scales one input. Its tiny contribution joins all the others to produce a single number.', 'multiply'),
-    beat(34.2, 'Pull back', `That was just one of ${full(c.attention)} numbers in this block’s attention mechanism. Every block has its own set.`, 'scale'),
+    beat(0, 'You type “hello”', `Let’s follow one word through a network of ${full(c.total)} learned numbers.`, 'scale'),
+    beat(4.6, 'A word becomes numbers', `A piece of text is called a token. Looking up “hello” gives us ${full(m.width)} numbers.`, 'vector'),
+    beat(9.6, 'Pass the signal along', `The light is our signal. Each of the ${m.layers} transformer blocks adds to it, in order.`, 'cache'),
+    beat(14.7, `${m.heads} attention heads at once`, 'Each head can look back at earlier words. For now, “hello” can only look at itself.', 'attention'),
+    beat(20, 'What gets passed on?', 'Queries match keys to choose what to read. Values carry the information.', 'matrix'),
+    beat(24.5, 'Inside one neuron', `Multiply ${full(m.width)} inputs by their weights. Add up the products${m.affine ? ' and a bias' : ''}.`, 'matrix'),
+    beat(28.5, 'One tiny multiplication', 'One weight scales a single input. A negative weight also flips its sign.', 'multiply'),
+    beat(34.2, 'Pull back', `This block’s attention alone has ${full(c.attention)} learned numbers. That was one of them.`, 'scale'),
     m.experts > 1 ?
-      beat(38.3,'Choose a few experts',`A router selects ${m.active} of ${m.experts} networks for this token. Their results are mixed and added back to the signal.`,'expert') :
-      beat(38.3,'Keep the original signal',`A feedforward network looks for patterns across ${full(m.hidden)} features. A residual path lets the block add its findings to what it received.`,'cache'),
-    beat(43.1, 'Score every possibility', `After the last block, normalization rescales the signal. The language model head gives each of the ${full(m.vocab)} tokens a score.`, 'distribution'),
-    beat(48.1, 'The first reply token', 'Softmax turns scores into probabilities. A model can sample from them or take the top choice. For this story we pick “Hi”.', 'distribution'),
-    beat(52, 'One more trip', '“Hi” becomes the new input. Every block can reuse the keys and values it saved for “hello”. This time we pick “!”.', 'cache'),
-    beat(56.7, 'Hi!', `Two reply tokens. ${full(helloWork(m))} multiplications in the matrix operations alone. Every learned weight stayed put.`, 'reply'),
+      beat(38.3,'Choose a few experts',`A router picks ${m.active} of ${m.experts} experts. The block adds their combined result to the signal.`,'expert') :
+      beat(38.3,'Keep the original signal',`A feedforward network tests for patterns. The residual path adds the original signal back.`,'cache'),
+    beat(43.1, 'Score every possibility', `A final normalization rescales the signal. The output layer scores all ${full(m.vocab)} possible tokens.`, 'distribution'),
+    beat(48.1, 'Pick the first reply token', 'Softmax turns scores into probabilities. For this example, we choose “Hi”.', 'distribution'),
+    beat(52, 'One more trip', '“Hi” can look back at “hello” using saved keys and values. The next choice is “!”.', 'attention'),
+    beat(56.7, 'Hi!', `Two reply tokens. ${full(helloWork(m))} multiplications in the matrices alone. Every weight stayed put.`, 'reply'),
   ]
 }
 
@@ -186,7 +186,7 @@ export class Timeline {
       if (pos === 'home') return base
       if (pos === 'input' || pos === 'output') return {x:pos==='input' ? 0 : m.layers+1, y:0, zoom:layer.zoom}
       if (pos === 'feed') return { x:layer.x+.21, y:0, zoom:layer.zoom*1.31 }
-      const s = stops.find(b=>b.node?.role===pos)
+      const s = stops.find(b=>b.node?.role===pos || (pos==='head' && b.node?.role==='kv'))
       return s?.cam ?? layer
     }
     const i = Math.max(0,frames.findLastIndex(([start])=>start<=time))

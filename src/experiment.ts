@@ -2,7 +2,7 @@ import { into, isEmbedding, isNorm, sampleWeight, type Path, type Tensor } from 
 import { clamp, lerp, noise } from './math.ts'
 import { counts, vocabulary, type Model } from './models.ts'
 import type { Lens } from './navigate.ts'
-import { evaluate, examples, learn, predict, tensorKey, trainingStep, type Result } from './pocket.ts'
+import { decoder, evaluate, examples, learn, predict, tensorKey, trainingStep, type Result } from './pocket.ts'
 
 export type Mode = 'inference' | 'training' | 'hello'
 export interface Prediction {
@@ -45,6 +45,27 @@ function illustrativeChoices(example: number, token: number, expected: string, s
   ]
 }
 
+export interface AttentionSample {
+  tokens: string[]
+  shares: number[]
+  live: boolean
+}
+export type AttentionAt = (layer: number, head: number) => AttentionSample
+
+/** Match the selected query head to the last position of the last visit to
+ * this block. The illustrated models only get normalized example shares. */
+function attentionSample(tokens: string[], result: Result | undefined, layer: number, head: number): AttentionSample {
+  if (result) {
+    const visit = result.attention.length - result.attention.length/result.loops + layer - 1
+    return {tokens, shares: Array.from(result.attention[visit][head].weights), live:true}
+  }
+  const seed = 329*layer + head*57 + tokens.length*137
+  const salient = head%3===1 ? Math.max(0,tokens.length-2) : (layer+head)%tokens.length
+  const raw = tokens.map((_,i)=>.085+.26*noise(seed+i)+(i===salient?.63:0))
+  const total = raw.reduce((a,b)=>a+b,0)
+  return {tokens, shares:raw.map(p=>p/total), live:false}
+}
+
 /** Session state is local to each model. A training replay takes a snapshot of
  * this state, so scrubbing over the update cannot train a second time. */
 export class Lab {
@@ -76,6 +97,7 @@ export class Lab {
     return sampleWeight(this.model,t,i)
   }
   inspect: Inspect = (t,i) => read(t,i,this.value(t,i), this.active)
+  attention: AttentionAt = (layer,head) => attentionSample(examples[this.example].prompt,this.active,layer,head)
 }
 
 function read(t: Tensor, address: number, value: number, active?: Result): Reading {
@@ -92,7 +114,16 @@ function read(t: Tensor, address: number, value: number, active?: Result): Readi
 function focusPath(lens: Lens, block: number, mode: Mode, gradients?: Float64Array, expert = 0) {
   const root = lens.plate(block)
   const [attn, feed] = root.children
-  if (mode !== 'training') return [root,...into(attn)]
+  if (mode === 'inference') return [root,...into(attn)]
+  if (mode === 'hello') {
+    // With a single key, the first token's attention is exactly 1 regardless
+    // of its query. Follow the value projection that actually carries content.
+    const family = lens.model.heads === lens.model.kv ? 'head' : 'kv'
+    const groups = attn.children.filter(n=>n.role === family)
+    const part = groups[Math.floor(groups.length * .38)]
+    const value = part.children.find(n=>n.tensor?.kind === 'value')!
+    return [root,attn,part,...into(value)]
+  }
   const head: Path = [root,feed]
   if (lens.model.experts > 1) head.push(feed.children[2+expert])
   const parts = head.at(-1)!.children
@@ -144,9 +175,10 @@ export class Experiment {
     this.passes = []
     const context = [...prompt]
     const training = mode === 'training'
+    const append = this.original && decoder(this.original,this.loops)
     for (let i=0;i<(training ? 1 : 2);i++) {
       const w = this.original
-      const result = w && (training ? evaluate(w,context,reply[i],this.loops) : predict(w,context,this.loops))
+      const result = w && (training ? evaluate(w,context,reply[i],this.loops) : append!(i===0 ? context : context.slice(-1)))
       const choices = result ? ordered(result) : illustrativeChoices(this.example,i,reply[i],0)
       // The tour illustrates a fixed exchange. Inference takes the most likely token.
       const selected = mode === 'hello' ? reply[i] : choices[0].token
@@ -170,6 +202,7 @@ export class Experiment {
     this.path = focusPath(lens, this.block, mode, before?.gradients, this.experts(this.block)[0])
   }
 
+  attention: AttentionAt = (layer,head) => attentionSample(this.pass.context,this.active,layer,head)
   get pass() { return this.passes[this.token] }
   get target() { return examples[this.example].reply[0] }
   get focus() { return this.path.at(-1)! }

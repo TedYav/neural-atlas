@@ -128,15 +128,13 @@ function memo(tl: Timeline) {
     case 'vector':
       return title(`Embedding · “${pass.context.at(-1)}”`) + vectorStrip(e) + note(live ? '12 values, read from the model' : `42 of ${full(m.width)} features · illustrated`)
     case 'cache':
-      return title('KV cache') + cacheDiagram(tl) +
+      return title(e.mode==='hello'?'Saved keys & values':'KV cache') + cacheDiagram(tl) +
         note(`${pass.context.length} token ${pass.context.length===1?'slot':'slots'} × ${m.layers} layers${m.layers>32?' · grouped':''}`)
     case 'attention': {
-      const h = e.path.find(r=>r.role==='head')?.index ?? 0
-      const probs = pass.result?.attention[e.block-1][h].weights
-      const raw = pass.context.map((_,i)=>probs?.[i] ?? .2+noise(i*31+e.example+e.token))
-      const sum = raw.reduce((a,b)=>a+b,0)
+      const h = e.path.find(r=>r.role==='head')?.index ?? (e.path.find(r=>r.role==='kv')?.index ?? 0)*m.heads/m.kv
+      const { shares } = e.attention(e.block,h)
       return title(`Block ${e.block} · Head ${h+1}`) +
-        pass.context.map((token,i)=>bar({token,probability:raw[i]/sum})).join('') +
+        pass.context.map((token,i)=>bar({token,probability:shares[i]})).join('') +
         note(`Attention from “${pass.context.at(-1)}”`)
     }
     case 'matrix': {
@@ -167,7 +165,7 @@ function memo(tl: Timeline) {
         note('Top 3 · ' + full(m.vocab) + ' possible tokens')
     case 'reply':
       if (e.mode==='hello') return title('Just to say “Hi!”') + large(full(helloWork(m))) +
-        note('Matrix multiplications, counted one product at a time') + '<button class="about method">How is this counted? '+icon('info')+'</button>'
+        note('Individual multiplications in the matrices') + '<button class="about method">How is this counted? '+icon('info')+'</button>'
       return title('Reply') + large(response(e,2)) + note('2 new tokens · weights unchanged')
     case 'loss':
       return title('Cross-entropy loss') + large(e.loss.toFixed(4)) + note(`Chance of “${e.target}” · ${percent(Math.exp(-e.loss))}`)

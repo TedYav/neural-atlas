@@ -222,3 +222,63 @@ export function beacon(ctx: Pen, lens: Lens, c: RGB = gold, seconds = 0) {
   light(ctx,x + rad*Math.cos(shift),y + rad*Math.sin(shift),8,c,.9)
   ctx.restore()
 }
+
+/** Connect an individual weight to the sum it participates in, even when
+ * its incoming signals are too numerous to draw at the same time. */
+export function contribution(ctx: Pen, lens: Lens, state: Contents, sec: number, s?: Signal) {
+  const { p, view } = lens
+  if (p.width < view.w * 1.2) return
+  const point = state.highlight?.role === 'weight' ? state.highlight : lens.last.node!
+  const t = point.tensor!
+  const b = point.box
+  const value = state.value(t,point.start)
+  const color = s?.reverse ? pink : value < 0 ? [255, 137, 142] as RGB : mint
+  const size = Math.min(b.w*p.width,b.h*p.height)
+  if (size < 4) return
+  const pos = center(b)
+  const a = p.project(point.plate,pos.x,pos.y)
+  if (a.x<-size || a.x>view.w+size || a.y<-size || a.y>view.h+size) return
+  ctx.save()
+  ctx.globalCompositeOperation='lighter'
+  if (size<53 && !['positions','tokens','final','norm1','norm2'].includes(t.kind)) {
+    const path = state.highlight?.role==='weight' ? lens.pathUnder(a,p) : lens.path
+    const unit = path.at(-2)!
+    const r = unit.box
+    const b = p.project(unit.plate,r.x+r.w*.5,r.y+r.h*.104)
+    if (r.h*p.height>100 && b.y>-180 && b.y<a.y) {
+      const xa = a.x
+      const ya = a.y
+      const dy = b.y-ya
+      const control = ya+dy*.82
+      ctx.beginPath()
+      ctx.moveTo(xa,ya)
+      ctx.bezierCurveTo(xa,control,xa+.2*(b.x-xa),b.y,b.x,b.y)
+      const active = state.highlight?.role==='weight' || !!s?.pin
+      ctx.strokeStyle=ink(color,active?.96:.47)
+      ctx.lineWidth=active?1.45:.92
+      ctx.stroke()
+      const phase=(sec*.66)%1
+      const progress=s?.reverse ? 1-phase : phase
+      const u=1-progress
+      const x=lerp(xa,b.x,progress**3+.6*u*progress**2)
+      const y=ya*u**3+3*control*u*u*progress+(3*u*progress*progress+progress**3)*b.y
+      light(ctx,x,y,active?12:8,color,active?.93:.66)
+      light(ctx,b.x,b.y,18,color,active?.85:.51)
+    }
+  } else if (size>55) {
+    const phase=sec*1.33
+    const orbit=size*.397
+    const x=a.x+Math.cos(phase)*orbit, y=a.y+Math.sin(phase)*orbit
+    light(ctx,x,y,11+3*Math.cos(sec*2),color,.71)
+    if (s && s.update>0 && s.update<1) {
+      const k=Math.sin(Math.PI*s.update)
+      glow(ctx,a.x,a.y,size*2,size*2,gold,.25*k)
+      ctx.lineWidth=2
+      ctx.strokeStyle=ink(gold,k*.73)
+      ctx.beginPath()
+      ctx.arc(a.x,a.y,orbit+18+size*1.5*s.update,0,Math.PI*2)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}

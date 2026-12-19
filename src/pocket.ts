@@ -225,8 +225,10 @@ class Tape {
     if (inputs.length < 1 || inputs.length > m.positions || inputs.some(i=>!Number.isInteger(i) || i<0 || i>=m.vocab)
         || !Number.isInteger(target) || target<0 || target>=m.vocab) throw new RangeError('Invalid pocket sequence')
     if (!Number.isInteger(loops) || loops<1 || loops>4) throw new RangeError('Expected 1 to 4 passes')
+    const prefix = this.cache[0]?.[0].k.length ?? 0
+    if (prefix>=inputs.length || (backwards && prefix)) throw new RangeError('Invalid cached prefix')
     let last!: V
-    for (let i=0;i<inputs.length;i++) {
+    for (let i=prefix;i<inputs.length;i++) {
       let x = this.add(this.lookup(tables[0], inputs[i]), this.lookup(tables[1], i))
       for (let k=0;k<loops;k++) {
         for (let j=0;j<blocks.length;j++) x = this.block(x,blocks[j],k*blocks.length+j)
@@ -271,6 +273,22 @@ function initialWeights() {
   blocks.forEach(init)
   w.fill(1,norm.start,norm.start+m.width)
   return w
+}
+
+/** Each call processes only the new suffix. Cache entries are shared across
+ * calls, but a fresh tape keeps the first prediction and its trace inspectable.
+ * The caller starts a new decoder if the weights or recurrence depth change. */
+export function decoder(w: Values, loops = 1) {
+  const cache: KV[][] = []
+  let context: number[] = []
+  return (suffix: string[]) => {
+    const step = new Tape(w)
+    step.cache = cache
+    const next = context.concat(suffix.map(tokenId))
+    const result = step.run(next,0,loops,false)
+    context = next
+    return result
+  }
 }
 
 /** Learn word completions on device from fixed examples. Adam warms the model up;
