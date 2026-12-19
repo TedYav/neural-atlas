@@ -1,0 +1,9 @@
+.tap/
+node_modules/
+dist/
+tmp/
+coverage/
+playwright-report/
+test-results/
+.DS_Store
+*.local
