@@ -62,7 +62,19 @@ export const giant: Model = {
   sources: [],
 }
 
-export const models: Model[] = [gpt, mixtral, llama, giant]
+export const vocabulary = [
+  'hello','Hi','!','The','sky','is','blue','grass','green','cat','says','meow',
+  'dog','woof','sun','bright','snow','white','coal','black','water','wet','.', 'warm',
+]
+export const pocket: Model = {
+  id: 'pocket', name: 'Pocket GPT', maker: 'Live in this browser',
+  description: 'A real two-block transformer trained on a handful of word completions. It can only choose among 24 tokens.',
+  data: 'live', layers: 2, width: 12, heads: 3, kv: 3,
+  hidden: 24, vocab: vocabulary.length, positions: 8, experts: 1, active: 1, tied: true, affine: true,
+  sources: [],
+}
+
+export const models: Model[] = [gpt, mixtral, llama, giant, pocket]
 
 /** Count unique trainable scalars. No cache entries, buffers or duplicated tied output weights. */
 export function counts(m: Model) {

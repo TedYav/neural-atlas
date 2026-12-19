@@ -10,6 +10,7 @@ export const negative = rgb('#ff898e')
 const white = rgb('#edf4ff')
 
 export interface Contents {
+  inspect?: import('../experiment.ts').Inspect
   value: (t: Tensor, i: number) => number
   labels: boolean
   skin: number

@@ -2,7 +2,7 @@ import { type Region, isNorm } from './atlas.ts'
 import { dataName, explanation, readout } from './guide.ts'
 import { icon } from './icons.ts'
 import { overviewLabels } from './labels.ts'
-import { clamp, full, magnification, noise, short, smooth } from './math.ts'
+import { clamp, full, magnification, short, smooth } from './math.ts'
 import { counts, models, type Model } from './models.ts'
 import type { Lens, Stop } from './navigate.ts'
 import type { Contents } from './draw/details.ts'
@@ -118,8 +118,8 @@ export class Hud {
       const k = `${current.start}-${tensor.kind}-${value}`
       if (this.weightKey !== k) {
         this.weightKey = k
-        const signal = (noise(current.index + 8867) - .5) * 3
-        eq.innerHTML = readout(lens,signal,value)
+        const reading = opts.inspect?.(tensor,current.start) ?? { value }
+        eq.innerHTML = readout(lens,reading)
       }
     }
   }

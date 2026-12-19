@@ -8,6 +8,8 @@ const paths: Record<string,string> = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 1 1 4.25 2.4c-1.22.72-1.45 1.05-1.45 2.1M12 17h.01"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3h.01"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  previousBeat: '<path d="M5 5v14"/><path fill="currentColor" d="M19 5v14L8 12z"/>',
+  nextBeat: '<path d="M19 5v14"/><path fill="currentColor" d="M5 5v14l11-7z"/>',
   play: '<path fill="currentColor" stroke="currentColor" d="M6.5 4.8v14.4a.8.8 0 0 0 1.2.7l12-7.2a.8.8 0 0 0 0-1.4l-12-7.2a.8.8 0 0 0-1.2.7Z"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="4"/>',
   move: '<path d="M12 2v20M2 12h20M9 5l3-3 3 3m-6 14 3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/>',

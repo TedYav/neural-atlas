@@ -97,7 +97,7 @@ export function helpContent() {
     <p>A head is one way to gather context. A matrix is a table of numbers. Zoom into one row to see how a single neuron combines its inputs.</p>`
 }
 
-export function readout(lens: Lens, signal: number, value: number) {
+export function readout(lens: Lens, { signal = 0, value, output }: import('./experiment.ts').Reading) {
   const { model } = lens
   const r = lens.path.at(-1)!
   const t = r.tensor!
@@ -111,6 +111,7 @@ export function readout(lens: Lens, signal: number, value: number) {
     text = `<span class="term"><small>Input</small>${signed(signal, 4)}</span><span>×</span>
       <span class="term"><small>Weight</small>${scalar}</span><span>=</span><span class="term"><small>Contribution</small>${signed(signal*value, 6)}</span>`
   }
-  return `<div class="equation">${text}</div>
+  const sum = output === undefined ? '' : `<div class="address">Full row sum${t.bias ? ' with bias' : ''} · ${signed(output,6)}</div>`
+  return `<div class="equation">${text}</div>${sum}
     <div class="address">${dataName(model)} · Parameter ${full(r.start + 1)} of ${short(counts(model).total, 2)}</div>`
 }
