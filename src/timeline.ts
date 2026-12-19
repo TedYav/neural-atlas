@@ -321,6 +321,22 @@ const trainingCamera: Key[] = [
   [24, 'home'],
 ]
 
+/** Map an unrolled journey to a fixed set of shared layers. A return edge
+ * joins the last block to the first, skipping embeddings and vocabulary. */
+function recurrent(progress: number, layers: number, loops: number) {
+  const span = layers + 3
+  const entry = 2
+  const exit = layers + 1
+  const back = 1.25
+  let x = progress * (span + (loops - 1) * (exit - entry + back))
+  for (let visit = 1; visit < loops; visit++) {
+    if (x < exit) return { pulse: x / span, repeat: visit, returning: undefined }
+    if (x < exit + back) return { pulse: exit / span, repeat: visit, returning: (x - exit) / back }
+    x -= exit - entry + back
+  }
+  return { pulse: clamp(x / span), repeat: loops, returning: undefined }
+}
+
 /** Sample camera, flow direction and captions from one shared clock. Seeking
  * backward yields the same scene without replaying side effects. */
 export class Timeline {
@@ -355,6 +371,7 @@ export class Timeline {
     const { e, time: t } = this
     e.token = e.mode === 'training' ? 0 : Number(t >= (e.mode === 'hello' ? 52 : 17))
     e.update = e.mode === 'training' ? smooth(16.4, 19.3, t) : 0
+    e.visit = this.motion.repeat
     if (this.done) this.playing = false
   }
   advance(delta: number) {
@@ -381,13 +398,19 @@ export class Timeline {
     let pulse = 0
     let reverse = false
     let repeat = 1
-    let returning = false
+    let returning: number | undefined
     if (e.mode === 'training') {
       reverse = t >= 9.2 && t < 16.4
       if (t < 9.2) pulse = clamp((t - 0.6) / 5.9)
       else if (t < 16.4) pulse = 1 - clamp((t - 9.2) / 7.2)
       else if (t < 19.4) pulse = -1
       else pulse = clamp((t - 19.4) / 3.6)
+      if (pulse >= 0 && e.loops > 1) {
+        const journey = recurrent(pulse, m.layers, e.loops)
+        pulse = journey.pulse
+        repeat = journey.repeat
+        returning = journey.returning
+      }
     } else if (e.mode === 'hello') {
       if (t < 9.6) pulse = lerp(0, lo, clamp((t - 1) / 6))
       else if (t < 14.7) pulse = lerp(lo, block, clamp((t - 9.6) / 5.1))
@@ -400,13 +423,16 @@ export class Timeline {
       else if (k < 10) pulse = block + (lo * (k - 4.4)) / 5.6
       else if (e.loops > 1 && k < 12.35) {
         const turn = ((k - 10) / 2.35) * (e.loops - 1)
-        returning = turn % 1 < 0.22
-        repeat = Math.min(e.loops, Math.floor(turn) + 2)
-        pulse = returning ? (1 - lo) * (1 - (turn % 1) / 0.22) : lerp(lo, 1 - lo, ((turn % 1) - 0.22) / 0.78)
+        const frac = turn % 1
+        if (frac < 0.35) returning = frac / 0.35
+        repeat = Math.min(e.loops, Math.floor(turn) + (returning === undefined ? 2 : 1))
+        pulse = returning === undefined ? lerp(2 * lo, 1 - 2 * lo, (frac - 0.35) / 0.65) : 1 - 2 * lo
       } else {
         repeat = e.loops
         pulse =
-          e.loops > 1 ? lerp(1 - lo, 1, clamp((k - 12.35) / 1.5)) : lerp(block + lo, 1, clamp((k - 10) / 3.6))
+          e.loops > 1
+            ? lerp(1 - 2 * lo, 1, clamp((k - 12.35) / 1.5))
+            : lerp(block + lo, 1, clamp((k - 10) / 3.6))
       }
     }
     const showResult = this.revealed > e.token

@@ -34,11 +34,16 @@ export function modelMenu(current: Model) {
   )
 }
 
-export function displayMenu(skin: number, labels: boolean, moving: boolean) {
+export function displayMenu({ skin, labels, constellation }: Contents, moving: boolean) {
   html(
     'settings',
     `<h2>Display</h2>
    <div class="palettes">${palettes.map((p, i) => `<button data-skin="${i}" aria-pressed="${skin === i}"><span style="background:linear-gradient(to right,${p.colors.join(',')})"></span>${p.name}</button>`).join('')}</div>
+   <div class="layouts" role="group" aria-label="Overview style">
+     <button data-layout="sheets" aria-pressed="${!constellation}">Crystal sheets</button>
+     <button data-layout="stars" aria-pressed="${constellation}">Constellation</button>
+   </div>
+   <p class="layout-note">${constellation ? 'A sample of paths through each block. Each cluster in a sparse block represents one expert.' : 'One sheet per stage. Zoom in to see how each one works.'}</p>
    <button id="labels" role="switch" aria-checked="${labels}">Labels <span></span></button>
    <button id="movement" role="switch" aria-checked="${moving}">Ambient motion <span></span></button>
    <button id="ambient">${icon('screen')}Presentation mode ${icon('next')}</button>`,
@@ -112,10 +117,13 @@ export class Hud {
     }
     ;(el('minus') as HTMLButtonElement).disabled = z <= 1.00001
     ;(el('plus') as HTMLButtonElement).disabled = z >= lens.last.cam.zoom * 1.799
-    const key = isHome && opts.labels && !cinematic ? [v.w, v.h, m.id, opts.skin, playback].join() : ''
+    const key =
+      isHome && opts.labels && !cinematic
+        ? [v.w, v.h, m.id, opts.skin, opts.constellation, playback].join()
+        : ''
     if (this.labels !== key) {
       this.labels = key
-      html('annotations', key ? overviewLabels(m, v, lens.p, opts.skin) : '')
+      html('annotations', key ? overviewLabels(m, v, lens.p, opts.skin, opts.constellation) : '')
     }
     if (!key && el('annotations').children.length) el('annotations').replaceChildren()
     const t = smooth(1.02, 1.45, z)

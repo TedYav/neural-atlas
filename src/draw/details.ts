@@ -20,6 +20,7 @@ export const negative = rgb('#ff898e')
 const white = rgb('#edf4ff')
 
 export interface Contents {
+  constellation: boolean
   attention?: import('../experiment.ts').AttentionAt
   inspect?: import('../experiment.ts').Inspect
   value: (t: Tensor, i: number) => number

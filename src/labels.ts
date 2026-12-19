@@ -1,10 +1,11 @@
 import { colorAt, ink } from './draw/color.ts'
+import { starAt } from './draw/constellation.ts'
 import { terminus } from './draw/overview.ts'
 import type { Point } from './math.ts'
 import type { Model } from './models.ts'
 import type { Projection, View } from './view.ts'
 
-export function overviewLabels(m: Model, v: View, p: Projection, skin: number) {
+export function overviewLabels(m: Model, v: View, p: Projection, skin: number, stars = false) {
   const n = m.layers + 1
   const first = terminus(p, m, false)
   const last = terminus(p, m, true)
@@ -13,8 +14,14 @@ export function overviewLabels(m: Model, v: View, p: Projection, skin: number) {
   const paths: string[] = []
 
   function leader(i: number, point: Point, dx: number, dy: number, name: string) {
-    const { x, y } = point
-    const tx = x + dx
+    const location = stars ? starAt(p, m, i, dy < 0 ? 0 : -1) : point
+    const { x, y } = location
+    const tx =
+      i === 0
+        ? Math.max(x + dx, v.w > 1070 && m.layers >= 5 ? 151 : 91)
+        : i === n
+          ? Math.min(x + dx, v.w - 112)
+          : x + dx
     const ty = y + dy
     const left = dx < 0
     const c = color(i)

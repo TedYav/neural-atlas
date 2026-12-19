@@ -243,3 +243,6 @@
   #scale { width: 46%; left: 56% }
 }
 #dive::after { right: 0 !important }
+.layouts { display: flex; gap: 3px; background: #070c14; padding: 4px; border: 1px solid var(--edge); margin: 9px 4px 6px; border-radius: 12px }
+.layouts button { flex: 1; padding: 8px 4px; font-size: 13px; color: var(--soft); border-radius: 8px }
+.layout-note { color: #9caac0; font-size: 12px; margin: 10px 10px 5px; min-height: 36px }

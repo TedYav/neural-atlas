@@ -55,6 +55,7 @@ let exitTimer = 0
 let timeline: Timeline | undefined
 const state: Contents = {
   skin: 0,
+  constellation: false,
   labels: true,
   value: lab.value,
   inspect: lab.inspect,
@@ -131,10 +132,15 @@ function popover(id: 'model-list' | 'settings', keyboard = false) {
   hover()
   if (was === id) return
   menu = id
-  if (menu === 'settings') displayMenu(state.skin, state.labels, moving)
+  if (menu === 'settings') displayMenu(state, moving)
   el(id).hidden = false
   menuTrigger().setAttribute('aria-expanded', 'true')
-  if (keyboard) el(id).querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+  if (keyboard)
+    el(id)
+      .querySelector<HTMLElement>(
+        menu === 'settings' ? '.palettes [aria-pressed="true"]' : '[aria-pressed="true"]',
+      )
+      ?.focus({ preventScroll: true })
 }
 
 function openInfo(about: boolean) {
@@ -453,7 +459,7 @@ el('dive').onclick = autoZoom
 document.addEventListener('click', (e) => {
   const button = (e.target as Element).closest('button')
   if (!button) return
-  const { plate, level, model, skin, mode } = button.dataset
+  const { plate, level, model, skin, mode, layout } = button.dataset
   if (mode === 'inference' || mode === 'training') start(mode)
   if (mode === 'explore') timeline || cinema ? leave() : go(0)
   if (button.id === 'demo-weight' || button.classList.contains('try-weight')) {
@@ -518,15 +524,21 @@ document.addEventListener('click', (e) => {
   if (model !== undefined) setModel(models[+model])
   if (button.classList.contains('about')) openInfo(true)
   if (button.closest('#settings')) {
+    if (layout !== undefined) state.constellation = layout === 'stars'
     if (skin !== undefined) {
       state.skin = +skin
       space(scene.sky, lens.view, state.skin)
     }
     if (button.id === 'labels') state.labels = !state.labels
     if (button.id === 'movement') moving = !moving
-    displayMenu(state.skin, state.labels, moving)
+    displayMenu(state, moving)
     if (e.detail === 0) {
-      const selector = skin !== undefined ? `[data-skin="${skin}"]` : '#' + button.id
+      const selector =
+        layout !== undefined
+          ? `[data-layout="${layout}"]`
+          : skin !== undefined
+            ? `[data-skin="${skin}"]`
+            : '#' + button.id
       el('settings').querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
     }
     redraw()

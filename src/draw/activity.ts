@@ -9,7 +9,7 @@ import { dot, glow, light, line, type Pen } from './pens.ts'
 export interface Signal {
   pulse: number
   reverse: boolean
-  returning: boolean
+  returning?: number
   repeat: number
   loops: number
   update: number
@@ -60,14 +60,19 @@ function cache(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
     const f = p.plate(i)
     const x = f.x + f.w * 0.65
     const y = f.y + f.h + f.skew * 0.21 + (p.mobile ? 5 : 8)
-    const w = clamp(f.w * 0.6, 2, 42)
+    const w = clamp(f.w * 0.6, 2, 42 * s.loops)
     const h = p.mobile ? 2.4 : 3.5
-    for (let j = 0; j < s.slots; j++) {
-      const latest = j === s.slots - 1
-      const saved = !latest || k > i + 1.5
-      ctx.fillStyle = saved ? (latest ? '#77f8d9' : '#9d94dc') : '#303c54'
-      ctx.fillRect(x - w / 2, y + j * (h + 2), w, h)
-      if (saved && latest && Math.abs(k - i - 1.5) < 2) light(ctx, x, y + j * (h + 2), 8, mint, 0.8)
+    const slot = w / s.loops
+    for (let visit = 1; visit <= s.loops; visit++) {
+      const left = x - w / 2 + (visit - 1) * slot
+      for (let j = 0; j < s.slots; j++) {
+        const latest = j === s.slots - 1
+        const saved = !latest || visit < s.repeat || (visit === s.repeat && k >= i + 1)
+        ctx.fillStyle = saved ? (latest ? '#77f8d9' : '#9d94dc') : '#303c54'
+        ctx.fillRect(left, y + j * (h + 2), slot - (s.loops > 1 ? 3 : 0), h)
+        if (saved && latest && visit === s.repeat && Math.abs(k - i - 1) < 1.5)
+          light(ctx, left + slot / 2, y + j * (h + 2), 8, mint, 0.8)
+      }
     }
   }
 }
@@ -117,9 +122,9 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
 
 /** A loop on the little model shows repeated visits to the same plates. */
 function loopback(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
-  const start = p.project(lens.model.layers, 0.75, 1)
-  const end = p.project(1, 0.25, 1)
-  const bottom = Math.max(start.y, end.y) + Math.min(70, lens.view.h * 0.14)
+  const start = p.project(lens.model.layers, 0.5, 0.5)
+  const end = p.project(1, 0.5, 0.5)
+  const bottom = Math.max(start.y, end.y) + p.height * 0.64 + Math.min(35, lens.view.h * 0.05)
   const path = (t: number) => ({
     x: lerp(start.x, end.x, smooth(0, 1, t)),
     y: lerp(start.y, end.y, t) + Math.sin(t * Math.PI) * (bottom - lerp(start.y, end.y, t)),
@@ -133,9 +138,9 @@ function loopback(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
     const side = (k: number) => ({ x: a.x - 6 * Math.cos(angle + k), y: a.y - 6 * Math.sin(angle + k) })
     line(ctx, [side(0.62), a, side(-0.62)], ink(blue, 0.84), 1.3)
   }
-  if (s.returning) {
-    const q = path(1 - s.pulse)
-    light(ctx, q.x, q.y, 26, mint)
+  if (s.returning !== undefined) {
+    const q = path(s.returning)
+    light(ctx, q.x, q.y, 26, s.reverse ? pink : mint)
   }
 }
 
@@ -152,10 +157,10 @@ export function wave(ctx: Pen, lens: Lens, state: Contents, s: Signal, seconds: 
   ctx.save()
   ctx.fillStyle = 'rgba(2,5,14,.26)'
   ctx.fillRect(0, 0, w, h)
-  if (state.route && m.experts > 1) neighborhoods(ctx, lens, p, s, state)
+  if (state.route && m.experts > 1 && !state.constellation) neighborhoods(ctx, lens, p, s, state)
   if (s.cache) cache(ctx, lens, p, s)
   if (s.loops > 1) loopback(ctx, lens, p, s)
-  if (s.returning || s.pulse < 0) {
+  if (s.returning !== undefined || s.pulse < 0) {
     if (s.update > 0 && s.update < 1) {
       glow(ctx, w * 0.5, h * 0.5, w * 0.65, h * 0.5, gold, 0.18 * Math.sin(s.update * Math.PI))
     }

@@ -81,15 +81,16 @@ export interface AttentionSample {
 export type AttentionAt = (layer: number, head: number) => AttentionSample
 
 /** Match the selected query head to the last position of the last visit to
- * this block. The illustrated models only get normalized example shares. */
+ * this block by default. The illustrated models only get normalized example shares. */
 function attentionSample(
   tokens: string[],
   result: Result | undefined,
   layer: number,
   head: number,
+  pass: number = result?.loops ?? 1,
 ): AttentionSample {
   if (result) {
-    const visit = result.attention.length - result.attention.length / result.loops + layer - 1
+    const visit = (pass - 1) * (result.attention.length / result.loops) + layer - 1
     return { tokens, shares: Array.from(result.attention[visit][head].weights), live: true }
   }
   const seed = 329 * layer + head * 57 + tokens.length * 137
@@ -185,6 +186,7 @@ export class Experiment {
   block: number
   step: number
   token = 0
+  visit = 1
   update = 0
   loss = 0
   nextLoss = 0
@@ -243,7 +245,8 @@ export class Experiment {
     this.path = focusPath(lens, this.block, mode, before?.gradients, this.experts(this.block)[0])
   }
 
-  attention: AttentionAt = (layer, head) => attentionSample(this.pass.context, this.active, layer, head)
+  attention: AttentionAt = (layer, head) =>
+    attentionSample(this.pass.context, this.active, layer, head, this.visit)
   get pass() {
     return this.passes[this.token]
   }

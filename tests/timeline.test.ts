@@ -101,12 +101,15 @@ test('the attention strip and the prediction trace use identical shares', () => 
   lab.loops = 2
   const e = new Experiment(new Lens(pocket, v), lab, 'inference')
   const t = new Timeline(e)
-  for (const time of [0, 19]) {
+  for (const time of [0, 13, 19, 25]) {
     t.seek(time)
     for (let head = 0; head < pocket.heads; head++) {
       const sample = e.attention(2, head)
-      assert.deepEqual(sample.shares, Array.from(e.pass.result!.attention[3][head].weights))
-      assert.equal(sample.tokens.length, time === 0 ? 3 : 4)
+      assert.deepEqual(
+        sample.shares,
+        Array.from(e.pass.result!.attention[time === 0 || time === 19 ? 1 : 3][head].weights),
+      )
+      assert.equal(sample.tokens.length, time < 17 ? 3 : 4)
     }
   }
   assert.strictEqual(
@@ -135,4 +138,23 @@ test('a sample affects the next input, remains stable on rewind, and leaves the 
       low.value(low.focus.tensor!, low.focus.start),
     )
   }
+})
+
+test('recurrent forward and backward pulses revisit each block without counting new parameters', () => {
+  const lab = new Lab(pocket)
+  lab.loops = 4
+  const lens = new Lens(pocket, v)
+  const t = new Timeline(new Experiment(lens, lab, 'training'))
+  const forward = new Set<number>()
+  const backward = new Set<number>()
+  for (let i = 0; i < 1640; i++) {
+    t.seek(i / 100)
+    const { repeat, reverse, pulse, returning } = t.motion
+    assert.ok(pulse >= 0 && pulse <= 1)
+    if (returning === undefined) (reverse ? backward : forward).add(repeat)
+    else assert.ok(returning >= 0 && returning <= 1)
+  }
+  assert.deepEqual([...forward], [1, 2, 3, 4])
+  assert.deepEqual([...backward], [4, 3, 2, 1])
+  assert.equal(lab.weights!.length, 2976)
 })

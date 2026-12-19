@@ -272,3 +272,24 @@ test('model and display menus can be used entirely by keyboard', async ({ page }
   await expect(page.locator('#display')).toBeFocused()
   await expect(page.locator('#settings')).toBeHidden()
 })
+
+test('changing overview style preserves the same parameter and supports the largest sparse layout', async ({
+  page,
+}) => {
+  await choose(page, 3)
+  await page.locator('#levels button').last().click()
+  const before = await page.locator('.address').last().innerText()
+  await page.locator('#display').click()
+  await page.locator('[data-layout="stars"]').click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.address').last()).toHaveText(before)
+  await page.locator('#reset').click()
+  await expect(page.locator('#identity')).toBeVisible()
+  await page.mouse.move(630, 400)
+  await page.mouse.wheel(0, -500)
+  await expect(page.locator('#readout')).not.toHaveText('1.0×')
+  await page.locator('button[data-mode="inference"]').click()
+  await page.locator('#play-toggle').click()
+  await seek(page, 9)
+  await expect(page.locator('.expert-city .on')).toHaveCount(2)
+})

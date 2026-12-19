@@ -4,6 +4,7 @@ import { clamp, noise, smooth, type Point } from '../math.ts'
 import type { Lens } from '../navigate.ts'
 import type { View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
+import { constellation, sparks } from './constellation.ts'
 import { contextDiagram } from './context.ts'
 import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
@@ -19,6 +20,7 @@ export function detailOpacity(lens: Lens) {
 
 export class Scene {
   private crystals = new Crystals()
+  private paths: ReturnType<typeof constellation> = []
   sky: Pen
   network: Pen
   flow: Pen
@@ -43,7 +45,8 @@ export class Scene {
     ctx.clearRect(0, 0, v.w, v.h)
     if (t < 1) {
       ctx.globalAlpha = 1 - t * t
-      overview(ctx, v, m, p, state.skin, quick, this.crystals)
+      if (state.constellation) this.paths = constellation(ctx, lens, state, quick)
+      else overview(ctx, v, m, p, state.skin, quick, this.crystals)
       ctx.globalAlpha = 1
     }
     if (t > 0) details(ctx, lens, state, t, quick)
@@ -56,7 +59,8 @@ export class Scene {
     const t = detailOpacity(lens)
     if (t < 1) {
       ctx.globalAlpha = 1 - t
-      energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
+      if (state.constellation) sparks(ctx, lens, state, this.paths, seconds, motion)
+      else energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
       if (motion) wave(ctx, lens, state, motion, seconds)
       ctx.globalAlpha = 1
     }

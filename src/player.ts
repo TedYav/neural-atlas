@@ -133,10 +133,10 @@ function cacheDiagram(tl: Timeline) {
   const { e } = tl
   const m = e.model
   const n = e.pass.context.length
-  const cells = Math.min(m.layers, 32)
-  const entry = Math.floor(tl.motion.pulse * (m.layers + 3) - 1)
+  const cells = Math.min(m.layers * e.loops, 32)
+  const entry = (tl.motion.repeat - 1) * m.layers + Math.floor(tl.motion.pulse * (m.layers + 3) - 1)
   return `<div class="cache-grid" style="--n:${cells}">${Array.from({ length: cells }, (_, i) => {
-    const layer = Math.floor((i * m.layers) / cells)
+    const layer = Math.floor((i * m.layers * e.loops) / cells)
     return `<span>${Array.from({ length: n }, (_, j) => `<i class="${j + 1 < n || layer < entry ? 'saved' : ''}"></i>`).join('')}</span>`
   }).join('')}</div>`
 }
@@ -172,7 +172,7 @@ function memo(tl: Timeline) {
         title(e.mode === 'hello' ? 'Saved keys & values' : 'KV cache') +
         cacheDiagram(tl) +
         note(
-          `${pass.context.length} token ${pass.context.length === 1 ? 'slot' : 'slots'} × ${m.layers} layers${m.layers > 32 ? ' · grouped' : ''}`,
+          `${pass.context.length} token ${pass.context.length === 1 ? 'slot' : 'slots'} × ${m.layers * e.loops} ${e.loops > 1 ? 'visits' : 'layers'}${m.layers > 32 ? ' · grouped' : ''}`,
         )
       )
     case 'attention': {
@@ -298,6 +298,8 @@ export function updatePlayer(tl: Timeline, lens: Lens) {
     key +
     '-' +
     e.token +
+    '-' +
+    e.visit +
     '-' +
     (beat.diagram === 'cache'
       ? Math.floor(tl.motion.pulse * (e.model.layers + 3))
