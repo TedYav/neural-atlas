@@ -23,7 +23,7 @@ export function space(ctx: Pen, v: View, skin: number) {
 export function terminus(p: Projection, m: Model, output: boolean): Point {
   const side = output ? 1 : -1
   const plate = p.plate(output ? m.layers + 1 : 0)
-  const dx = p.pitch * (m.layers + 1) * (p.mobile ? .09 : .145)
+  const dx = p.pitch * (m.layers + 1) * (p.mobile ? (m.layers<5 ? .175 : .09) : .145)
   return { x: plate.x + plate.w / 2 + side * dx, y: plate.y + plate.h / 2 + side * dx * p.slope }
 }
 

@@ -6,6 +6,7 @@ import { clamp, full, magnification, short, smooth } from './math.ts'
 import { counts, models, type Model } from './models.ts'
 import type { Lens, Stop } from './navigate.ts'
 import type { Contents } from './draw/details.ts'
+import { countInView } from './scope.ts'
 import { palettes } from './draw/color.ts'
 
 export const el = (id: string) => document.getElementById(id)!
@@ -23,7 +24,7 @@ export function modelMenu(current: Model) {
     const c = counts(m)
     return `<button data-model="${i}" aria-pressed="${current === m}"><span><b>${m.name}</b>
       <small>${m.maker} · ${m.layers} layers · ${m.experts > 1 ? `${m.active} of ${m.experts} experts` : 'Dense'}</small></span>
-      <span class="model-count">${short(c.total)}</span>${current === m ? icon('check') : ''}</button>`
+      <span class="model-count">${c.total<10000 ? full(c.total) : short(c.total)}</span>${current === m ? icon('check') : ''}</button>`
   }).join(''))
 }
 
@@ -58,11 +59,11 @@ export class Hud {
     text('model-name',m.name)
     const c = counts(m)
     const count = m.experts > 1 ? `<b>${short(c.active)}</b> active` : `<b>${m.heads}</b> heads per layer`
-    html('stats', `<span><b>${short(c.total)}</b> parameters</span><span><b>${m.layers}</b> layers</span><span>${count}</span>`)
+    html('stats', `<span><b>${c.total<10000 ? full(c.total) : short(c.total)}</b> parameters</span><span><b>${m.layers}</b> layers</span><span>${count}</span>`)
     el('model').setAttribute('aria-label', `Choose model, currently ${m.name}`)
     el('identity').classList.toggle('imagined', m.data === 'hypothetical')
     modelMenu(m)
-    el('inspector').innerHTML = '<div class="trail"></div><div class="subject"></div><div class="equation-card"></div>'
+    el('inspector').innerHTML = '<div class="trail"></div><output id="in-frame" aria-live="off"></output><div class="subject"></div><div class="equation-card"></div>'
   }
 
   update(lens: Lens, opts: Contents, cinematic: boolean, playback: boolean) {
@@ -97,6 +98,10 @@ export class Hud {
     panel.hidden = t < .8 || cinematic
     if (panel.hidden) return
     const level = Math.max(lens.level,1)
+    const count = opts.labels ? countInView(lens) : undefined
+    const scope = el('in-frame')
+    scope.hidden = count === undefined
+    if (count !== undefined) text('in-frame',full(count)+(count===1?' parameter in frame':' parameters in frame'))
     const current = lens.stops[level].node!
     const address = `${current.plate}-${current.role}-${current.start}-${opts.labels}-${playback}`
     if (this.crumbKey !== address) {

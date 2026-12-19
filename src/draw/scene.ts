@@ -1,3 +1,4 @@
+import { beacon, wave, type Signal } from './activity.ts'
 import type { Region } from '../atlas.ts'
 import { clamp, noise, smooth, type Point } from '../math.ts'
 import type { Lens } from '../navigate.ts'
@@ -6,11 +7,6 @@ import { colorAt, ink, type RGB } from './color.ts'
 import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
 import { glow, light, surface, type Pen } from './pens.ts'
-
-export interface Animation {
-  pulse?: number
-  reverse?: boolean
-}
 
 export function detailOpacity(lens: Lens) {
   const p = lens.p
@@ -51,14 +47,15 @@ export class Scene {
     if (t > 0) details(ctx, lens, state, t, quick)
   }
 
-  animate(lens: Lens, state: Contents, seconds: number, motion: Animation = {}) {
+  animate(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
     const { view: v, model: m, p } = lens
     const ctx = this.flow
     ctx.clearRect(0, 0, v.w, v.h)
     const t = detailOpacity(lens)
     if (t < 1) {
       ctx.globalAlpha = 1 - t
-      energy(ctx, m, p, state.skin, seconds, motion.pulse, motion.reverse)
+      energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
+      if (motion) wave(ctx,lens,state,motion,seconds)
       ctx.globalAlpha = 1
     }
     if (t > 0) {
@@ -66,10 +63,13 @@ export class Scene {
       this.inner(lens, state, seconds, motion)
       ctx.globalAlpha = 1
     }
+    if (lens.flight?.auto || motion?.pin) beacon(ctx, lens, motion?.reverse ? [255,104,151] : undefined,
+      lens.flight?.auto && lens.flight.pause !== undefined ? lens.flight.pause*.001 : seconds)
     if (state.highlight) outline(ctx, lens, state.highlight, state.skin)
   }
 
-  private inner(lens: Lens, state: Contents, seconds: number, {pulse, reverse}: Animation) {
+  private inner(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
+    const { pulse, reverse } = motion ?? {}
     const { p, model: m, view: v } = lens
     const ctx = this.flow
     ctx.save()
@@ -79,11 +79,11 @@ export class Scene {
       const col = reverse ? [255, 112, 157] as RGB : colorAt(state.skin, i / (m.layers + 1))
       const progress = pulse === undefined ? 0 : (pulse * (m.layers + 3) - 1 - i)
       if (pulse !== undefined && (progress < -.35 || progress > 1.35)) continue
+      if (r.w / v.w > 3.4) continue
       if (pulse !== undefined) {
         const x = r.x + clamp(progress) * r.w
         glow(ctx, x, r.y + r.h / 2, r.w * .32, r.h * .76, col, .35)
       }
-      if (r.w / v.w > 3.4) continue
       const n = pulse === undefined ? 25 : 64
       for (let j = 0; j < n; j++) {
         const seed = i * 3189 + j

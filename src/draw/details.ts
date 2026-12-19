@@ -245,7 +245,7 @@ function matrixField(d: Context, node: Region, r: Rect, c: RGB) {
       const ty = (r.y + area.y) / 2
       if (area.y - r.y > 13) {
         caption(ctx, r.x + pad, ty, name, font, ink(tint(c, .68)), 'left', false, r.w - pad * 2)
-        if (r.w > 220) {
+        if (r.w > Math.max(220, name.length * font * .65 + 145)) {
           const label = `${full(t.rows)} × ${full(t.cols - Number(t.bias))}${t.bias ? ' + b' : ''}`
           caption(ctx, r.x + r.w - pad, ty, label, font - 2, ink(tint(c, .44)), 'right', true, r.w * .45)
         }

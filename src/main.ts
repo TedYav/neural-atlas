@@ -22,7 +22,7 @@ const stage = el('stage')
 const canvas = el('flow') as HTMLCanvasElement
 const modal = el('modal') as HTMLDialogElement
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const measure = () => ({ w: stage.clientWidth, h: stage.clientHeight, dpr: Math.min(2, devicePixelRatio) })
+const measure = () => ({ w: stage.clientWidth, h: stage.clientHeight, dpr: Math.min(2, devicePixelRatio), playback: el('app').classList.contains('playing') })
 let lens = new Lens(gpt, measure())
 let scene = new Scene(lens.view,0)
 const labs = new Map<Model, Lab>()
@@ -242,7 +242,7 @@ const gestures = new Gestures(canvas, {
 
 function resize() {
   const v = measure()
-  if (!v.w || !v.h || (v.w === lens.view.w && v.h === lens.view.h && v.dpr === lens.view.dpr)) return
+  if (!v.w || !v.h || (v.w === lens.view.w && v.h === lens.view.h && v.dpr === lens.view.dpr && v.playback === lens.view.playback)) return
   lens.resize(v)
   scene = new Scene(v,state.skin)
   hud = new Hud(lens.model)

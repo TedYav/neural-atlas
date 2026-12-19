@@ -27,9 +27,9 @@ export function overviewLabels(m: Model, v: View, p: Projection, skin: number) {
   if (!p.mobile) {
     const h = Math.max(40, Math.min(75, v.h * .105))
     const small = v.w < 1070
-    if (v.h > 430 && v.w > 766) leader(0, p.project(0, .27, .06), small ? -22 : -36, -h, small ? 'Embedding' : 'Token embedding')
+    if (v.h > 430 && v.w > 766) leader(0, p.project(0, .27, .06), small ? -22 : -36, -h, small || m.layers<5 ? 'Embedding' : 'Token embedding')
     if (v.h > 440) {
-      const i = v.w < 1380 ? Math.ceil(m.layers * .62) : block
+      const i = v.w < 1380 || m.layers<5 ? Math.ceil(m.layers * .62) : block
       leader(i, p.project(i, .28, .045), -26, -h, `Transformer blocks <b>×${m.layers}</b>`)
     }
     if (v.w > 810) leader(n, p.project(n, .63, .95), 31, h, 'Output layer')

@@ -74,7 +74,7 @@ export function modelInfo(m: Model) {
     <p>${m.data === 'live' ? 'This small model runs in the browser. The numbers at the deepest level are its actual parameters.' :
     (m.data === 'illustrated' ? 'The dimensions follow the published architecture. ' : 'The dimensions are hypothetical. ') +
     'Scalar values are generated from stable addresses. Routes, signals and predictions are illustrations. No trained checkpoint is loaded.'}</p>
-    <p>Sheets show successive stages. Spacing favors readability. Dots and strands stand for groups until you reach individual numbers. The zoom factor measures horizontal magnification relative to the whole map.</p>
+    <p>Sheets show successive stages. Spacing favors readability. Dots and strands stand for groups until you reach individual numbers. The zoom factor measures horizontal magnification relative to the whole map. Once a sheet faces you, the frame count includes each parameter whose center lies inside the canvas, even behind the controls.</p>
     ${m.sources.length ? `<h3>Sources</h3>${m.sources.map(([title,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ${icon('link')}</a>`).join('')}` : ''}`
 }
 
@@ -113,5 +113,5 @@ export function readout(lens: Lens, { signal = 0, value, output }: import('./exp
   }
   const sum = output === undefined ? '' : `<div class="address">Full row sum${t.bias ? ' with bias' : ''} · ${signed(output,6)}</div>`
   return `<div class="equation">${text}</div>${sum}
-    <div class="address">${dataName(model)} · Parameter ${full(r.start + 1)} of ${short(counts(model).total, 2)}</div>`
+    <div class="address">${dataName(model)} · Parameter ${full(r.start + 1)} of ${full(counts(model).total)}</div>`
 }

@@ -1,5 +1,6 @@
 import { into, isEmbedding, isNorm, makePlate, pathAt, type Path, type Region } from './atlas.ts'
 import { center, clamp, lerp, mixLog, smooth, type Point } from './math.ts'
+import { countInView } from './scope.ts'
 import type { Model } from './models.ts'
 import { FACE, home, projection, type Camera, type Projection, type View } from './view.ts'
 
@@ -150,6 +151,20 @@ export class Lens {
     this.flight = undefined
     this.cam = this.bounded(panCamera(this.cam, this.p, dx, dy))
     this.select(this.centerPath())
+    this.keepInFrame()
+  }
+
+  // At extreme magnification the space between two rows can span several
+  // screens. Keep at least one address within reach when panning into a gap.
+  private keepInFrame() {
+    if (countInView(this) !== 0) return
+    const { p, view } = this
+    const w = this.last.node!
+    const pos = center(w.box)
+    const q = p.project(w.plate,pos.x,pos.y)
+    const dx = clamp(q.x,view.w*.25,view.w*.75) - q.x
+    const dy = clamp(q.y,view.h*.27,view.h*.73) - q.y
+    this.cam = panCamera(this.cam,p,dx,dy)
   }
 
   private bounded(cam: Camera) {
@@ -210,6 +225,7 @@ export class Lens {
     }
     this.cam = this.bounded(next)
     if (!useCenter && zoom > 1.06) this.select(this.pathUnder(pos))
+    this.keepInFrame()
   }
 
   fly(end: Camera, now: number, duration: number, auto = false) {

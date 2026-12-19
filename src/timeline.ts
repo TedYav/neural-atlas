@@ -170,7 +170,10 @@ export class Timeline {
         pulse = e.loops > 1 ? lerp(1-lo,1,clamp((k-12.35)/1.5)) : lerp(block+lo,1,clamp((k-10)/3.6))
       }
     }
-    return {pulse,reverse,repeat,returning, update:e.update}
+    const showResult = this.revealed > e.token
+    const token = e.mode === 'training' && pulse >= .999 ? e.target : showResult ? e.pass.selected : e.pass.context.at(-1)!
+    const pin = e.mode === 'hello' ? t > 18.5 && t < 39 : e.mode === 'training' && t > 11 && t < 20
+    return {pulse,reverse,repeat,returning,update:e.update,loops:e.loops,token,slots:e.pass.context.length,pin,cache:e.mode!=='training'}
   }
 
   camera(lens: Lens) {

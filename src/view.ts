@@ -5,6 +5,7 @@ export interface View {
   w: number
   h: number
   dpr: number
+  playback?: boolean
 }
 export interface Camera extends Point {
   zoom: number
@@ -20,17 +21,20 @@ export const FACE = .86
 export function projection(m: Model, v: View, cam: Camera) {
   const { w, h } = v
   const mobile = w <= 750 && h > w * .88
-  const span = (mobile ? .74 : .68) * w
+  const playingSmall = !!v.playback && mobile
+  const padding = playingSmall ? Math.min(h * .57, 220) : 0
+  const drawable = h - padding
+  const span = (mobile ? (m.layers<5 ? .63 : .74) : .68) * w
   const step = span / (m.layers + 1)
   const layerZoom = Math.max(2, (mobile ? .88 : .69) * w / (FACE * step))
   const pitch = step * cam.zoom
   const detail = smooth(1, layerZoom, cam.zoom)
   const turn = smooth(1, Math.min(4.5, layerZoom), cam.zoom)
-  const cy = h * (mobile ? lerp(h < 480 ? .63 : .59, .53, turn) : lerp(.52, .53, turn))
-  const rise = Math.min(w * (mobile ? .60 : .22), h * (mobile ? .39 : .32))
+  const cy = h * (playingSmall ? .48 : mobile ? lerp(h < 480 ? .63 : .59, .53, turn) : lerp(.52, .53, turn))
+  const rise = Math.min(w * (mobile ? .60 : .22), drawable * (mobile ? playingSmall ? .44 : .39 : .32))
   const slope = -(1 - detail) * rise / span
-  const wide = mobile ? Math.min(.41 * w, .36 * h) : Math.min(.31 * w, .45 * h)
-  const high = (mobile ? Math.min(.55 * h, w * 1.02) : .62 * h)
+  const wide = mobile ? Math.min(.41 * w, (playingSmall ? .45 : .36) * drawable) : Math.min(.31 * w, .45 * h)
+  const high = (mobile ? Math.min((playingSmall ? .83 : .55) * drawable, w * 1.02) : .62 * h)
   const height = cam.zoom >= layerZoom
     ? high * cam.zoom / layerZoom
     : lerp(wide, high, Math.log(cam.zoom) / Math.log(layerZoom))
