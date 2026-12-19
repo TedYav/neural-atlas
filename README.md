@@ -2,6 +2,8 @@
 
 Follow a word through a transformer, from a whole model down to one multiplication.
 
+[Explore Neural Atlas in your browser](https://tedyav.github.io/neural-atlas/)
+
 ![Twelve luminous transformer blocks between the input and output of GPT-2 Small](docs/overview.jpg)
 
 ## Take a look
@@ -75,3 +77,11 @@ npm run test:browser
 For the additional engines, install them with `npx playwright install webkit firefox` and run `npx playwright test --browser all` after building. The two-finger input test uses Chromium’s touch injection.
 
 The app uses TypeScript, Canvas 2D and Vite. No runtime service or API key is needed. Inter and IBM Plex Mono are bundled through Fontsource. Their licenses are in the help dialog.
+
+## Publishing
+
+GitHub Pages serves the root of the `gh-pages` branch. After a verified build on `main`, publish `dist/index.html` and `docs/overview.jpg` at the root of that branch alongside an empty `.nojekyll` file. The image is used for link previews. Check the live page against the built HTML after deployment.
+
+## License and credits
+
+Neural Atlas is available under the [MIT License](LICENSE). See [Credits](CREDITS.md) for the fonts, code attribution, tools and research behind the visualization.

@@ -91,3 +91,12 @@ test('long norm vectors stay readable and remain distinct from magnified scalars
     assert.ok(unit.cam.zoom < lens.last.cam.zoom)
   }
 })
+
+test('a landscape phone with browser chrome can still show the weight value in the tour', () => {
+  for (const m of models) {
+    const lens = new Lens(m, { w: 802, h: 133, dpr: 2, playback: true })
+    lens.cam = lens.last.cam
+    const { w, h } = lens.last.node!.box
+    assert.ok(Math.min(w * lens.p.width, h * lens.p.height) >= 54, m.name)
+  }
+})

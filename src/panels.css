@@ -64,7 +64,7 @@
 #modal a { display: flex; align-items: center; gap: 5px; color: var(--accent); font-size: 13px; padding-block: 4px; text-decoration: none }
 #modal a svg { height: 15px; width: 15px }
 #modal a:hover { text-decoration: underline }
-#modal .eyebrow { color: var(--accent) }
+#modal .eyebrow { color: var(--accent); padding-right: 40px }
 .facts { margin: 17px 0 }
 .facts div { display: flex; gap: 10px; justify-content: space-between; padding: 7px 0; align-items: center; border-bottom: 1px solid #ffffff0e }
 .facts dt { font-size: 13px }
@@ -162,7 +162,7 @@
 }
 @media(max-height: 510px) {
   .subject { display: none }
-  #inspector { padding-top: 4px; background: linear-gradient(to bottom,#060911c9,#06091100 64px) }
+  #inspector { padding-top: 4px }
   .equation-card { padding: 6px 15px; bottom: 6px }
   .term, .value, .equation { font-size: 12px }
   .address { font-size: 11px; margin-top: 2px }
@@ -213,6 +213,7 @@
 .terms td { padding: 4px 0; border-bottom: 1px solid var(--edge) }
 .terms .picked { background: #75efd619; color: var(--accent) }
 @media (max-width: 550px) {
+  #modal h2 { font-size: 22px; margin-right: 32px }
   .trial { padding: 10px }
   .trial .term, .trial .value { font-size: clamp(10px,3vw,13px) }
   .terms table { font-size: 10px }
@@ -224,6 +225,9 @@
 .licenses pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px }
 #hint p { margin-top: 6px; max-width: 225px; line-height: 1.4; color: #d0d7e5 }
 .trail { width: fit-content }
+@media (max-height: 510px) {
+  #inspector { background: linear-gradient(to bottom,#060911dc,#06091100 56px) }
+}
 @media (max-height: 460px) and (min-width:531px) {
   #identity { top: 9px }
   #model { font-size: 21px }
@@ -231,7 +235,16 @@
   #hello { margin-top: 8px; padding: 5px 9px; min-height: 0; height: 28px; font-size: 11px }
   #demo-weight { position: fixed; bottom: calc(var(--dock) + 5px); right: 8px; font-size: 11px }
   #identity.imagined::after { display:none }
-  .equation-card { bottom: 5px; padding: 5px 12px }
+  .equation-card {
+    bottom: 5px;
+    left: auto;
+    right: var(--gutter);
+    transform: none;
+    width: min(310px, 50% - 58px);
+    padding: 6px;
+  }
+  .equation-card .equation { gap: 5px; white-space: normal }
+  .equation-card :is(.term,.value) { font-size: clamp(10px, 1.65vw, 12px) }
   .equation-card .address { display: none }
   .equation-card .try-weight { font-size: 11px; margin-top: 5px }
 }
