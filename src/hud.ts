@@ -24,7 +24,8 @@ export function text(id: string, value: string) {
 export function modelMenu(current: Model) {
   html(
     'model-list',
-    `<h2>Choose a model</h2>` +
+    `<h2>Choose a model <span>${models.length} models · by size</span></h2>
+      <div class="model-choices" style="--rows:${Math.ceil(models.length / 2)}">` +
       models
         .map((m) => {
           const c = counts(m)
@@ -33,20 +34,21 @@ export function modelMenu(current: Model) {
       <span class="model-count">${c.total < 10000 ? full(c.total) : amount(c.total)}</span>${current === m ? icon('check') : ''}</button>`
         })
         .join('') +
-      `<button id="compare">${icon('focus')} Compare model sizes</button>`,
+      `</div><button id="compare">${icon('focus')} Compare model sizes</button>`,
   )
 }
 
-export function displayMenu({ skin, labels, constellation }: Contents, moving: boolean) {
+export function displayMenu({ skin, labels, layout }: Contents, moving: boolean) {
   html(
     'settings',
     `<h2>Display</h2>
    <div class="palettes">${palettes.map((p, i) => `<button data-skin="${i}" aria-pressed="${skin === i}"><span style="background:linear-gradient(to right,${p.colors.join(',')})"></span>${p.name}</button>`).join('')}</div>
-   <div class="layouts" role="group" aria-label="Overview style">
-     <button data-layout="sheets" aria-pressed="${!constellation}">Crystal sheets</button>
-     <button data-layout="stars" aria-pressed="${constellation}">Constellation</button>
+   <div class="layouts" role="group" aria-label="Network style">
+     <button data-layout="sheets" aria-pressed="${layout === 'sheets'}">Crystal</button>
+     <button data-layout="stars" aria-pressed="${layout === 'stars'}">Constellation</button>
+     <button data-layout="starfield" aria-pressed="${layout === 'starfield'}">Starfield</button>
    </div>
-   <p class="layout-note">${constellation ? 'A sample of paths through each block. Nearby experts form clusters in large models.' : 'One sheet per stage. Zoom in to see how each one works.'}</p>
+   <p class="layout-note">${layout === 'starfield' ? 'Follow luminous paths at every scale. During playback the active paths light up.' : layout === 'stars' ? 'A sample of paths through each block. Nearby experts form clusters in large models.' : 'One sheet per stage. Zoom in to see how each one works.'}</p>
    <button id="labels" role="switch" aria-checked="${labels}">Labels <span></span></button>
    <button id="movement" role="switch" aria-checked="${moving}">Ambient motion <span></span></button>
    <button id="ambient">${icon('screen')}Presentation mode ${icon('next')}</button>`,
@@ -152,19 +154,19 @@ export class Hud {
     ;(el('minus') as HTMLButtonElement).disabled = z <= 1.00001
     ;(el('plus') as HTMLButtonElement).disabled = z >= lens.last.cam.zoom * 1.799
     const key =
-      isHome && opts.labels && !cinematic
-        ? [v.w, v.h, m.id, opts.skin, opts.constellation, playback].join()
+      isHome && opts.labels && !cinematic && !opts.orbit
+        ? [v.w, v.h, m.id, opts.skin, opts.layout, playback].join()
         : ''
     if (this.labels !== key) {
       this.labels = key
-      html('annotations', key ? overviewLabels(m, v, lens.p, opts.skin, opts.constellation) : '')
+      html('annotations', key ? overviewLabels(m, v, lens.p, opts.skin, opts.layout) : '')
     }
     if (!key && el('annotations').children.length) el('annotations').replaceChildren()
     const t = smooth(1.02, 1.45, z)
     const identity = el('identity')
     identity.hidden = t === 1 || cinematic
     identity.style.opacity = String(1 - t)
-    el('gestures').hidden = !isHome || playback || cinematic || !opts.labels
+    el('gestures').hidden = !isHome || playback || cinematic || !opts.labels || !!opts.orbit
     this.scale(lens)
     const panel = el('inspector')
     panel.hidden = t < 0.8 || cinematic
@@ -257,7 +259,7 @@ export class Hud {
     el('scale').style.setProperty('--progress', `${((index + t) / n) * 100}%`)
   }
 
-  hint(lens: Lens, target?: Region, x = 0, y = 0, contents?: Contents) {
+  hint(lens: Lens, target?: Region, x = 0, y = 0, contents?: Contents, note?: string) {
     const h = el('hint')
     h.hidden = !target
     if (!target) return
@@ -286,7 +288,7 @@ export class Hud {
         : ''
     html(
       'hint',
-      `<b>${name}${result}</b>${place}<span>${inspectText(target)}</span>${dims}${explain}${product}`,
+      `<b>${name}${result}</b>${place}<span>${inspectText(target)}</span>${note ? `<p>${note}</p>` : ''}${dims}${explain}${product}`,
     )
     const right = lens.view.w - h.offsetWidth - 10
     const bottom = lens.view.h - h.offsetHeight - 8

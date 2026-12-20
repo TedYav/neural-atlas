@@ -67,7 +67,7 @@ export function scaleStops(m: Model, v: View, path: Path): Stop[] {
     if (node.role === 'weight') {
       // The scalar needs room for its digits even above a landscape playback strip.
       const height = clamp(v.h * 0.26, 70, 160)
-      zoom *= Math.min(Math.min(v.w * 0.37, 210) / sx, height / sy)
+      zoom *= Math.max(60 / Math.min(sx, sy), Math.min(Math.min(v.w * 0.37, 210) / sx, height / sy))
       zoom = Math.max(last * 1.32, zoom)
     } else if (stops.length > 1) {
       // Keep a panel between the address and the size comparison at its
@@ -221,7 +221,15 @@ export class Lens {
 
   private bounded(cam: Camera) {
     const limit = this.model.layers + 1
-    return { x: clamp(cam.x, -FACE / 2, limit + FACE / 2), y: clamp(cam.y, -0.5, 0.5), zoom: cam.zoom }
+    // A point near the edge of a reversed 3D view can only stay under
+    // the pointer if the camera center temporarily lies beyond the model.
+    // Let it move back in continuously. A hard clamp on the first flat
+    // frame would move the target by several blocks in one tick.
+    return {
+      x: clamp(cam.x, Math.min(this.cam.x, -FACE / 2), Math.max(this.cam.x, limit + FACE / 2)),
+      y: clamp(cam.y, Math.min(this.cam.y, -0.5), Math.max(this.cam.y, 0.5)),
+      zoom: cam.zoom,
+    }
   }
 
   /** Keep the chosen sheet under the pointer. When the pointer falls on a label

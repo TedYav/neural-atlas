@@ -2,28 +2,37 @@ import { beacon, contribution, wave, type Signal } from './activity.ts'
 import type { Region } from '../atlas.ts'
 import { clamp, noise, smooth, type Point } from '../math.ts'
 import { plateLimit, type Lens } from '../navigate.ts'
-import { FACE, type View } from '../view.ts'
+import { faceOn, orbitView, pickSheet } from '../orbit.ts'
+import { FACE, type Projection, type View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
 import { constellation, sparks } from './constellation.ts'
+import { Wiring } from './wiring.ts'
+import { focusStar, pickStar, starfield, starHit, starlight, type Star } from './starfield.ts'
 import { contextDiagram } from './context.ts'
 import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
 import { glow, light, surface, type Pen } from './pens.ts'
 
-export function detailOpacity(lens: Lens) {
+export function detailOpacity(lens: Lens, orbiting = false) {
   const p = lens.p
   const atHome = p.width / lens.cam.zoom
   // Wait until all visible interiors fit in the sheet cache. Otherwise a
   // wide screen could evict every expert bank before the very next frame.
   const fitCache = (lens.view.w * FACE) / (plateLimit - 2)
-  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * 0.2), fitCache)
+  // The smallest models can fit several complete layers on screen even
+  // before the orbit finishes. Never draw a flat interior over a tilted face.
+  const start = Math.max((orbiting ? faceOn : 1.2) * atHome, Math.min(100, lens.view.w * 0.2), fitCache)
   const end = Math.min(p.layerZoom * atHome, Math.max(start * 1.8, Math.min(385, lens.view.w * 0.53)))
   return smooth(start, end, p.width)
 }
 
 export class Scene {
+  private view?: Projection
+  private model?: Lens['model']
+  private wiring?: Wiring
   private crystals = new Crystals()
   private paths: ReturnType<typeof constellation> = []
+  private bands: ReturnType<typeof starfield> = []
   sky: Pen
   network: Pen
   flow: Pen
@@ -50,9 +59,39 @@ export class Scene {
     )
   }
 
+  private pick(lens: Lens, state: Contents, pos: Point) {
+    const p = this.view
+    if (!p || this.model !== lens.model || detailOpacity(lens, !!state.orbit) > 0.45) return
+    if (state.layout === 'starfield') {
+      const star = pickStar(this.bands, pos, p.mobile ? 23 : 15)
+      if (star)
+        return {
+          star,
+          anchor: star.anchor ?? { index: clamp(star.stage, 0, lens.model.layers + 1), u: 0.5, v: 0.5 },
+        }
+    }
+    if (p.rotated) return { anchor: pickSheet(p, pos) }
+  }
+
+  anchor(lens: Lens, state: Contents, pos: Point) {
+    return this.pick(lens, state, pos)?.anchor
+  }
+
+  target(lens: Lens, state: Contents, pos: Point): { node: Region; star?: Star; note?: string } | undefined {
+    const hit = this.pick(lens, state, pos)
+    if (hit?.star) return starHit(lens, state, hit.star)
+    if (hit?.anchor) return { node: lens.plate(hit.anchor.index) }
+    if (hit) return
+    const node = targetAt(lens, pos)
+    if (node) return { node }
+  }
+
   draw(lens: Lens, state: Contents, quick: boolean) {
-    const { model: m, view: v, p } = lens
-    const t = detailOpacity(lens)
+    const { model: m, view: v } = lens
+    const p = orbitView(lens, state.orbit)
+    this.model = m
+    this.view = p
+    const t = detailOpacity(lens, !!state.orbit)
     const dpr = quick ? 1 : v.dpr
     if (
       this.network.canvas.width !== Math.round(v.w * dpr) ||
@@ -64,28 +103,35 @@ export class Scene {
     ctx.clearRect(0, 0, v.w, v.h)
     if (t < 1) {
       ctx.globalAlpha = 1 - t * t
-      if (state.constellation) this.paths = constellation(ctx, lens, state, quick)
+      if (state.layout === 'starfield') this.bands = starfield(ctx, lens, p, state, quick)
+      else if (state.layout === 'stars') this.paths = constellation(ctx, lens, state, quick, p)
       else overview(ctx, v, m, p, state.skin, quick, this.crystals)
       ctx.globalAlpha = 1
     }
-    if (t > 0) details(ctx, lens, state, t, quick)
+    this.wiring = state.layout === 'starfield' && t > 0 ? new Wiring() : undefined
+    if (t > 0) details(ctx, lens, state, t, quick, this.wiring)
   }
 
   animate(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
-    const { view: v, model: m, p } = lens
+    const { view: v, model: m } = lens
+    const p = this.view ?? lens.p
     const ctx = this.flow
     ctx.clearRect(0, 0, v.w, v.h)
-    const t = detailOpacity(lens)
+    const t = detailOpacity(lens, !!state.orbit)
     if (t < 1) {
       ctx.globalAlpha = 1 - t
-      if (state.constellation) sparks(ctx, lens, state, this.paths, seconds, motion)
-      else energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
-      if (motion) wave(ctx, lens, state, motion, seconds)
+      if (state.layout === 'starfield') starlight(ctx, lens, p, this.bands, seconds, state.labels, motion)
+      else {
+        if (state.layout === 'stars') sparks(ctx, lens, state, this.paths, seconds, p, motion)
+        else energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
+        if (motion) wave(ctx, lens, state, motion, seconds, p)
+      }
       ctx.globalAlpha = 1
     }
     if (t > 0) {
       ctx.globalAlpha = t
-      this.inner(lens, state, seconds, motion)
+      if (this.wiring) this.wiring.animate(ctx, lens, seconds, motion)
+      else this.inner(lens, state, seconds, motion)
       contextDiagram(ctx, lens, state, seconds)
       contribution(ctx, lens, state, seconds, motion)
       ctx.globalAlpha = 1
@@ -94,10 +140,21 @@ export class Scene {
       beacon(
         ctx,
         lens,
+        p,
         motion?.reverse ? [255, 104, 151] : undefined,
         lens.flight?.auto && lens.flight.pause !== undefined ? lens.flight.pause * 0.001 : seconds,
+        state.layout === 'starfield' && t < 1 ? focusStar(lens, this.bands) : undefined,
+        t,
       )
-    if (state.highlight) outline(ctx, lens, state.highlight, state.skin)
+    if (state.selectedStar) {
+      const q = state.selectedStar
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, 9, 0, Math.PI * 2)
+      ctx.strokeStyle = '#defaffa6'
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+    } else if (state.highlight)
+      outline(ctx, lens, state.highlight, state.skin, state.layout === 'starfield', p)
   }
 
   private inner(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
@@ -135,15 +192,35 @@ export class Scene {
   }
 }
 
-function outline(ctx: Pen, lens: Lens, r: Region, skin: number) {
-  const p = lens.p
+function outline(ctx: Pen, lens: Lens, r: Region, skin: number, stars: boolean, p: Projection) {
   const face = p.plate(r.plate)
   const b = screen(face, r.box)
   if (b.w > lens.view.w * 2 || b.h > lens.view.h * 2) return
   const c = colorAt(skin, r.plate / (lens.model.layers + 1))
   ctx.save()
+  if (p.rotated) {
+    const at = (u: number, v: number) => p.project(r.plate, u, v)
+    const q = at(0.5, 0.5)
+    if (stars) glow(ctx, q.x, q.y, Math.max(p.width, 32), p.height * 0.71, c, 0.34)
+    else {
+      ctx.beginPath()
+      for (const { x, y } of [at(0, 0), at(1, 0), at(1, 1), at(0, 1)]) ctx.lineTo(x, y)
+      ctx.closePath()
+      ctx.strokeStyle = ink([223, 236, 255], 0.86)
+      ctx.fillStyle = ink(c, 0.17)
+      ctx.stroke()
+      ctx.fill()
+    }
+    ctx.restore()
+    return
+  }
   const slope = face.skew / face.w
   ctx.transform(1, slope, 0, 1, 0, -(face.x + face.w / 2) * slope)
+  if (stars && r.role !== 'weight') {
+    glow(ctx, b.x + b.w * 0.5, b.y + b.h * 0.5, Math.max(15, b.w * 0.76), Math.max(15, b.h * 0.77), c, 0.34)
+    ctx.restore()
+    return
+  }
   ctx.lineWidth = 1.2
   ctx.strokeStyle = ink([236, 248, 255], 0.76)
   ctx.fillStyle = ink(c, 0.135)

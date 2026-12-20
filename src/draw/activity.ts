@@ -59,8 +59,9 @@ function cache(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
   const k = s.pulse * (m.layers + 3)
   for (let i = Math.max(1, p.first); i <= Math.min(p.last, m.layers); i++) {
     const f = p.plate(i)
-    const x = f.x + f.w * 0.65
-    const y = f.y + f.h + f.skew * 0.21 + (p.mobile ? 5 : 8)
+    const anchor = p.project(i, 0.65, 1)
+    const x = anchor.x
+    const y = anchor.y + (p.mobile ? 5 : 8)
     const w = clamp(f.w * 0.6, 2, 42 * s.loops)
     const h = p.mobile ? 2.4 : 3.5
     const slot = w / s.loops
@@ -103,8 +104,16 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
     const k = s.pulse * (m.layers + 3)
     const strength = 1 - smooth(0.2, Math.max(1.7, m.layers * 0.15), Math.abs(k - i - 1.5))
     ctx.save()
-    ctx.translate(x, f.y + f.h * 0.08 + f.skew * 0.05)
-    ctx.transform(1, f.skew / f.w, 0, 1, 0, 0)
+    if (p.rotated) {
+      const a = p.project(i, 0.55, 0.08),
+        u = p.project(i, 1, 0),
+        b = p.project(i, 0, 0),
+        v = p.project(i, 0, 1)
+      ctx.transform((u.x - b.x) / f.w, (u.y - b.y) / f.w, (v.x - b.x) / f.h, (v.y - b.y) / f.h, a.x, a.y)
+    } else {
+      ctx.translate(x, f.y + f.h * 0.08 + f.skew * 0.05)
+      ctx.transform(1, f.skew / f.w, 0, 1, 0, 0)
+    }
     ctx.fillStyle = 'rgba(3,7,20,.68)'
     ctx.fillRect(-w * 0.56, 0, w * 1.12, pitch * slots)
     // When an expert would be smaller than a pixel, draw the live
@@ -140,7 +149,7 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
 }
 
 /** A loop on the little model shows repeated visits to the same plates. */
-function loopback(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
+export function loopback(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
   const start = p.project(lens.model.layers, 0.5, 0.5)
   const end = p.project(1, 0.5, 0.5)
   const bottom = Math.max(start.y, end.y) + p.height * 0.64 + Math.min(35, lens.view.h * 0.05)
@@ -164,8 +173,7 @@ function loopback(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
 }
 
 /** Draw the changing signal separately, leaving the parameter texture intact. */
-export function wave(ctx: Pen, lens: Lens, state: Contents, s: Signal, seconds: number) {
-  const p = lens.p
+export function wave(ctx: Pen, lens: Lens, state: Contents, s: Signal, seconds: number, p: Projection) {
   const m = lens.model
   const { w, h } = lens.view
   const gaps = m.layers + 3
@@ -176,7 +184,7 @@ export function wave(ctx: Pen, lens: Lens, state: Contents, s: Signal, seconds: 
   ctx.save()
   ctx.fillStyle = 'rgba(2,5,14,.26)'
   ctx.fillRect(0, 0, w, h)
-  if (state.route && m.experts > 1 && !state.constellation) neighborhoods(ctx, lens, p, s, state)
+  if (state.route && m.experts > 1 && state.layout === 'sheets') neighborhoods(ctx, lens, p, s, state)
   if (s.cache) cache(ctx, lens, p, s)
   if (s.loops > 1) loopback(ctx, lens, p, s)
   if (s.returning !== undefined || s.pulse < 0) {
@@ -241,11 +249,20 @@ export function wave(ctx: Pen, lens: Lens, state: Contents, s: Signal, seconds: 
 
 /** Mark one address during the long flight so the same number can be
  * followed as it disappears into the crowd on the return trip. */
-export function beacon(ctx: Pen, lens: Lens, c: RGB = gold, seconds = 0) {
+export function beacon(
+  ctx: Pen,
+  lens: Lens,
+  p: Projection,
+  c: RGB = gold,
+  seconds = 0,
+  star?: Point,
+  detail = 1,
+) {
   const r = lens.last.node!
   const { x: u, y: v } = center(r.box)
-  const p = lens.p
-  const { x, y } = p.project(r.plate, u, v)
+  const q = p.project(r.plate, u, v)
+  const x = star ? lerp(star.x, q.x, detail) : q.x,
+    y = star ? lerp(star.y, q.y, detail) : q.y
   if (x < 0 || x > lens.view.w || y < 0 || y > lens.view.h) return
   const size = Math.min(r.box.w * p.width, r.box.h * p.height)
   const rad = Math.max(9, 0.49 * size)
@@ -269,6 +286,7 @@ export function contribution(ctx: Pen, lens: Lens, state: Contents, sec: number,
   const { p, view } = lens
   if (p.width < view.w * 1.2) return
   const point = state.highlight?.role === 'weight' ? state.highlight : lens.last.node!
+  if (state.activeParameter && !state.activeParameter(point.start)) return
   const t = point.tensor!
   const b = point.box
   const value = state.value(t, point.start)

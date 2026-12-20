@@ -172,7 +172,7 @@ export function compare(dialog: HTMLDialogElement, lens: Lens, state: Contents) 
   dialog.innerHTML = `<section class="comparison">
     <button class="close" aria-label="Close comparison">${icon('close')}</button>
     <h2>How big is a model?</h2>
-    <p>Each circle’s area shows the model’s parameter count. The circles share a center for comparison.</p>
+    <p>Each circle’s area shows its parameter count.</p>
     <div class="measure-body">
       <div class="disc-field"><canvas id="discs" role="img" aria-label="Concentric circles with area proportional to parameter count"></canvas></div>
       <div class="measure-aside">
@@ -298,6 +298,7 @@ export function compare(dialog: HTMLDialogElement, lens: Lens, state: Contents) 
   observer.observe(canvas)
   end()
   resize()
+  list.scrollTop = list.scrollHeight
   dialog.addEventListener(
     'close',
     () => {

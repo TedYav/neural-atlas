@@ -135,12 +135,18 @@ export class Lab {
     attentionSample(examples[this.example].prompt, this.active, layer, head)
 }
 
-function read(t: Tensor, address: number, value: number, active?: Result): Reading {
+function read(
+  t: Tensor,
+  address: number,
+  value: number,
+  active?: Result,
+  visit = active?.loops ?? 1,
+): Reading {
   const row = Math.floor((address - t.start) / t.cols)
   const col = (address - t.start) % t.cols
   const bias = t.bias && col === t.cols - 1
   if (t.kind === 'vector' || isEmbedding(t.kind) || isNorm(t.kind)) return { value }
-  const a = active?.trace.get(tensorKey(t))
+  const a = active?.earlier[visit - 1]?.get(tensorKey(t)) ?? active?.trace.get(tensorKey(t))
   const signal = bias ? 1 : a ? a.input[col] : (noise(col + 8867) - 0.5) * 3
   const output = a?.output[row]
   return { value, signal, output }
@@ -279,7 +285,7 @@ export class Experiment {
   }
   route = (layer: number, i: number) => this.experts(layer).includes(i)
 
-  private activeParameter(address: number) {
+  activeParameter = (address: number) => {
     const c = this.sizes
     const m = this.model
     // The hello and training prompts contain no images.
@@ -312,7 +318,7 @@ export class Experiment {
   }
 
   inspect: Inspect = (t, i) => {
-    const reading = read(t, i, this.value(t, i), this.active)
+    const reading = read(t, i, this.value(t, i), this.active, this.visit)
     if (this.mode === 'training') reading.gradient = this.gradient(t, i)
     return reading
   }

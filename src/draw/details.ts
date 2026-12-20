@@ -1,6 +1,7 @@
 import { groupCaption, matrixCaption, matrixColor, panelColor, sheetCaption } from './captions.ts'
 import type { Model } from '../models.ts'
 import {
+  cell,
   isEmbedding,
   isNorm,
   units,
@@ -14,6 +15,8 @@ import { amount, center, clamp, full, inset, lerp, noise, smooth, type Rect } fr
 import type { Lens } from '../navigate.ts'
 import type { Plate, View } from '../view.ts'
 import { blend, colorAt, ink, rgb, tint, type RGB } from './color.ts'
+import { nursery, type Wiring } from './wiring.ts'
+import { shine } from './starfield.ts'
 import { edge, fibers, rosette } from './motifs.ts'
 import { dot, glow, light, line, type Pen } from './pens.ts'
 
@@ -21,8 +24,14 @@ export const positive = rgb('#53e8cd')
 export const negative = rgb('#ff898e')
 const white = rgb('#edf4ff')
 
+export type Layout = 'sheets' | 'stars' | 'starfield'
+
 export interface Contents {
-  constellation: boolean
+  orbit?: import('../orbit.ts').Angles
+  layout: Layout
+  playback: boolean
+  token: number
+  activeParameter?: (address: number) => boolean
   attention?: import('../experiment.ts').AttentionAt
   inspect?: import('../experiment.ts').Inspect
   value: (t: Tensor, i: number) => number
@@ -31,6 +40,7 @@ export interface Contents {
   route?: (layer: number, expert: number) => boolean
   routes?: (layer: number) => number[]
   highlight?: Region
+  selectedStar?: import('../math.ts').Point
 }
 
 interface Context extends Contents {
@@ -42,6 +52,7 @@ interface Context extends Contents {
   clip: Rect
   focus: number
   quick: boolean
+  wiring?: Wiring
 }
 
 function visible(a: Rect, b: Rect) {
@@ -130,6 +141,22 @@ function scalar(d: Context, r: Rect, unit: Region, i: number) {
   const a = 0.31 + strength * 0.68
   const radius = size * lerp(0.16 + 0.13 * strength, 0.31, detail)
 
+  if (d.wiring && (size < 4.8 || (d.quick && size < 9))) {
+    const side = Math.max(1, size * (0.18 + strength * 0.23))
+    ctx.fillStyle = sample < 0 ? '#ff898e' : '#53e8cd'
+    const alpha = ctx.globalAlpha
+    ctx.globalAlpha = alpha * a
+    ctx.fillRect(x - side / 2, y - side / 2, side, side)
+    ctx.globalAlpha = alpha
+    return
+  }
+  if (d.wiring && size < 54) {
+    const scale = smooth(3, 43, size)
+    const value = a + (1 - a) * scale
+    shine(ctx, x, y, size * (0.64 + 0.22 * strength), color, value)
+    dot(ctx, x, y, Math.max(0.54, size * 0.09), ink(tint(color, 0.48), value))
+    return
+  }
   if (size < 5) {
     ctx.fillStyle = ink(color, a)
     const side = Math.max(1, size * 0.59)
@@ -244,7 +271,23 @@ function neuron(d: Context, r: Rect, matrix: Region, i: number, box: Rect, c: RG
     const s = Math.min(size * 0.27, 7.5)
     const strength = 0.42 + 0.58 * noise(seed + 15983)
     ctx.globalAlpha = a * (1 - smooth(42, 86, size))
-    if (size > 14) {
+    if (d.wiring) {
+      const weight =
+        d.playback && matrix.tensor && d.model.data === 'live' && !isEmbedding(matrix.tensor.kind)
+          ? d.inspect?.(matrix.tensor, seed).output
+          : undefined
+      const alpha = weight === undefined ? strength : 0.15 + 0.85 * Math.tanh(Math.abs(weight))
+      const rad = clamp(size * (0.35 + 0.53 * k), 3, 30)
+      if (size < 7) {
+        const side = 1.24 + k * 0.72
+        ctx.fillStyle = ink(c, alpha)
+        ctx.fillRect(x - side / 2, y - side / 2, side, side)
+        if (k > 0.96) light(ctx, x, y, 5, c, alpha)
+      } else {
+        if (k > 0.28 || size > 9) shine(ctx, x, y, rad, c, alpha)
+        dot(ctx, x, y, Math.min(2, 0.23 * s + 0.36), ink(tint(c, 0.36), alpha))
+      }
+    } else if (size > 14) {
       const t = smooth(14, 28, size)
       ctx.globalAlpha *= 0.51 + 0.45 * strength
       rosette(ctx, x, y, size * 0.98, c, seed)
@@ -263,7 +306,7 @@ function neuron(d: Context, r: Rect, matrix: Region, i: number, box: Rect, c: RG
   const density = Math.min(field.h / g.rows, (field.w * g.rows) / g.count)
   const within = r.w < v.w * 4 && r.h < v.h * 4
   if (within) {
-    frame(ctx, inset(r, Math.min(6, size * 0.033)), blend(c, d.depth, 0.38), 0.33, 0.9)
+    if (!d.wiring) frame(ctx, inset(r, Math.min(6, size * 0.033)), blend(c, d.depth, 0.38), 0.33, 0.9)
     if (r.w > 85 && r.h > 100) {
       const kind = matrix.tensor!.kind
       if (isNorm(kind) || isEmbedding(kind) || kind === 'logits' || kind === 'vector') {
@@ -275,7 +318,8 @@ function neuron(d: Context, r: Rect, matrix: Region, i: number, box: Rect, c: RG
           ],
           ink(c, 0.34),
         )
-      } else drawFan(ctx, r, c, g.count, seed)
+      } else if (d.wiring) d.wiring.fan(ctx, face, r, g, c, seed)
+      else drawFan(ctx, r, c, g.count, seed)
     }
     if (d.labels && r.w > 115 && r.h > 80) {
       const side = r.w * 0.054
@@ -309,8 +353,9 @@ function neuron(d: Context, r: Rect, matrix: Region, i: number, box: Rect, c: RG
       )
     }
   }
-  if (density < (quick ? 3.4 : 2.15)) {
-    dust(ctx, field, c, seed, !quick)
+  if (density < (d.wiring ? 2.75 : quick ? 3.4 : 2.15)) {
+    if (d.wiring) nursery(ctx, field, c, seed, quick)
+    else dust(ctx, field, c, seed, !quick)
   } else {
     visitCells(g, clip, (j, child) => scalar(d, screen(face, child), row, j))
   }
@@ -322,22 +367,37 @@ function matrixField(d: Context, node: Region, r: Rect, c: RGB) {
   const g = units(node)
   const area = screen(face, g.box)
   const min = Math.min((area.w * g.rows) / g.count, area.h / g.rows)
-  if (r.w < v.w * 4 && r.h < v.h * 4) {
-    frame(ctx, r, c, 0.46)
-  }
-  if (isNorm(node.tensor!.kind) && r.h < 90) {
-    dust(ctx, area, c, node.start, false)
-  } else if (min < (quick ? 4.3 : 3.2)) {
-    dust(ctx, area, c, node.start, !quick)
+  const within = r.w < v.w * 4 && r.h < v.h * 4
+  if (!d.wiring && within) frame(ctx, r, c, 0.46)
+  const norm = isNorm(node.tensor!.kind) && r.h < 90
+  if (norm || min < (quick ? 4.3 : 3.2)) {
+    if (d.wiring) nursery(ctx, area, c, node.start, quick)
+    else dust(ctx, area, c, node.start, !quick && !norm)
   } else {
+    if (
+      d.wiring &&
+      within &&
+      min < 78 &&
+      !isNorm(node.tensor!.kind) &&
+      !isEmbedding(node.tensor!.kind) &&
+      node.tensor!.kind !== 'vector'
+    ) {
+      const n = Math.min(125, g.count)
+      for (let j = 0; j < n; j++) {
+        const index = Math.floor(((j + 0.5) * g.count) / n)
+        const a = center(screen(face, cell(g, index)))
+        const b = { x: area.x + area.w * (0.25 + 0.5 * noise(node.start + j)), y: area.y - 0.04 * area.h }
+        d.wiring.wire(ctx, face, b, a, c, node.start + j, 0.13, true)
+      }
+    }
     visitCells(g, clip, (i, box) => {
       neuron(d, screen(face, box), node, i, box, c)
     })
   }
-  if (d.labels && r.w < v.w * 4 && r.h < v.h * 4) matrixCaption(ctx, r, node, c, area.y)
+  if (d.labels && within) matrixCaption(ctx, r, node, c, area.y, !!d.wiring)
 }
 
-function residual(ctx: Pen, r: Rect, c: RGB, labels: boolean) {
+function residual(ctx: Pen, r: Rect, c: RGB, labels: boolean, stars: boolean) {
   const a = r.x + r.w * 0.06
   const b = r.x + r.w * 0.94
   const y = r.y + r.h * 0.88
@@ -346,9 +406,12 @@ function residual(ctx: Pen, r: Rect, c: RGB, labels: boolean) {
   const mid = (a + b) / 2
   ctx.beginPath()
   ctx.moveTo(a, y)
-  ctx.arcTo(a, track, mid, track, corner)
-  ctx.arcTo(b, track, b, y, corner)
-  ctx.lineTo(b, y)
+  if (stars) ctx.bezierCurveTo(a, track + r.h * 0.018, b, track + r.h * 0.018, b, y)
+  else {
+    ctx.arcTo(a, track, mid, track, corner)
+    ctx.arcTo(b, track, b, y, corner)
+    ctx.lineTo(b, y)
+  }
   ctx.strokeStyle = ink(c, 0.67)
   ctx.lineWidth = 1
   ctx.stroke()
@@ -378,11 +441,11 @@ function residual(ctx: Pen, r: Rect, c: RGB, labels: boolean) {
     ctx.fillStyle = '#0c1220'
     const wide = r.w > 300
     const width = wide ? 180 : 104
-    ctx.fillRect(mid - width / 2, track - 8, width, 16)
+    if (!stars) ctx.fillRect(mid - width / 2, track - 8, width, 16)
     caption(
       ctx,
       mid,
-      track,
+      track + (stars ? 10 : 0),
       wide ? 'Residual · add the original signal' : 'Residual path',
       11,
       ink(tint(c, 0.34)),
@@ -442,19 +505,24 @@ function group(d: Context, node: Region, c: RGB) {
   const expert = role === 'expert' || role === 'shared'
   const routed = role === 'expert' && d.route
   const selected = routed && d.route!(node.plate, node.index)
-  if (routed && !selected) ctx.globalAlpha *= 0.24
+  if (routed && !selected) ctx.globalAlpha *= d.wiring ? 0.2 : 0.24
+  if (d.wiring && d.playback && node.address === 'IN:IMG') ctx.globalAlpha *= 0.2
   if (selected) c = positive
   const within = w < v.w * 4 && h < v.h * 4
+  if (d.wiring && within && role !== 'matrix' && w > 55 && h > 45)
+    d.wiring.connect(ctx, face, node, c, d.route)
   if (role === 'matrix') {
     const hue = matrixColor(c, node, d.skin)
     matrixField(d, node, r, hue)
   } else if (role === 'layer' || role === 'input' || role === 'output') {
     if (within) {
       if (!d.quick && w < v.w * 1.3) glow(ctx, x + w * 0.5, y + h * 0.5, w * 0.75, h * 0.82, c, 0.13)
-      frame(ctx, r, c, 0.74, 0.87)
-      edge(ctx, r, c)
-      if (d.labels) sheetCaption(ctx, r, node, c, d.skin)
-      if (role === 'layer')
+      if (!d.wiring) {
+        frame(ctx, r, c, 0.74, 0.87)
+        edge(ctx, r, c)
+      }
+      if (d.labels) sheetCaption(ctx, r, node, c, d.skin, !!d.wiring)
+      if (!d.wiring && role === 'layer')
         fibers(ctx, { x: x + w * 0.47, y: y + 0.25 * h, w: w * 0.06, h: h * 0.54 }, c, start, w / 17)
     }
     node.children.forEach((child, i) => {
@@ -462,29 +530,49 @@ function group(d: Context, node: Region, c: RGB) {
       group(d, child, color)
       if (within && role === 'layer') {
         const panel = screen(face, child.box)
-        residual(ctx, { x: panel.x, y, w: panel.w, h }, color, d.labels)
+        residual(ctx, { x: panel.x, y, w: panel.w, h }, color, d.labels, !!d.wiring)
       }
     })
   } else {
     const module = role === 'attention' || role === 'feed'
     if (within) {
-      frame(ctx, r, c, selected ? 0.97 : 0.38, 0.76)
-      if (w > 150 && h > 90 && (!d.quick || module)) edge(ctx, r, c)
-      if (d.labels) groupCaption(ctx, r, node, c, d.model)
-      if ((expert && small > 40) || (role === 'feed' && node.children[1].tensor?.kind === 'up')) {
+      if (!d.wiring) {
+        frame(ctx, r, c, selected ? 0.97 : 0.38, 0.76)
+        if (w > 150 && h > 90 && (!d.quick || module)) edge(ctx, r, c)
+      } else if (selected || (role === 'shared' && d.playback)) {
+        glow(ctx, x + w * 0.5, y + h * 0.6, Math.min(w, 260), Math.min(h, 165), positive, 0.24)
+        shine(ctx, x + w * 0.5, y + h * 0.6, clamp(small * 0.85, 9, 24), positive, 1)
+      }
+      if (d.labels && (!d.wiring || module || small >= 42)) groupCaption(ctx, r, node, c, d.model)
+      if (
+        !d.wiring &&
+        ((expert && small > 40) || (role === 'feed' && node.children[1].tensor?.kind === 'up'))
+      ) {
         const up = screen(face, node.children[expert ? 0 : 1].box)
         const down = screen(face, node.children.find((n) => n.tensor?.kind === 'down')!.box)
         fibers(ctx, { x: up.x + up.w, y: down.y, w: down.x - up.x - up.w, h: down.h }, c, start, w / 6)
       }
     }
-    if (small < 23 && !module) {
+    if (d.wiring && !module && small < 42) {
+      nursery(ctx, r, c, start, d.quick)
+      if (d.labels && selected && w > 20 && h > 16) {
+        const label = String(node.index + 1)
+        ctx.font = '520 10px "Plex Mono", monospace'
+        ctx.textAlign = 'center'
+        ctx.lineWidth = 3
+        ctx.strokeStyle = '#081620'
+        ctx.strokeText(label, x + w * 0.5, y + h * 0.46)
+        ctx.fillStyle = 'white'
+        ctx.fillText(label, x + w * 0.5, y + h * 0.46)
+      }
+    } else if (small < 23 && !module) {
       dust(ctx, inset(r, small * 0.08), c, start, false)
-    } else if (role !== 'feed' || !tinyBank(d, node, c)) {
+    } else if (d.wiring || role !== 'feed' || !tinyBank(d, node, c)) {
       for (const child of node.children) group(d, child, c)
     }
   }
   ctx.globalAlpha = alpha
-  if (within && node === d.highlight) {
+  if (!d.wiring && within && node === d.highlight) {
     round(ctx, inset(r, 0.5), 5)
     ctx.lineWidth = 1.4
     ctx.strokeStyle = ink(tint(c, 0.6))
@@ -494,7 +582,14 @@ function group(d: Context, node: Region, c: RGB) {
   }
 }
 
-export function details(ctx: Pen, lens: Lens, state: Contents, opacity: number, quick: boolean) {
+export function details(
+  ctx: Pen,
+  lens: Lens,
+  state: Contents,
+  opacity: number,
+  quick: boolean,
+  wiring?: Wiring,
+) {
   const p = lens.p
   const v = lens.view
   const active = lens.path.at(-1)!.start
@@ -515,6 +610,7 @@ export function details(ctx: Pen, lens: Lens, state: Contents, opacity: number, 
       clip,
       focus: active,
       quick,
+      wiring,
       ...state,
       model: lens.model,
       depth: plateColor,

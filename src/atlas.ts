@@ -252,7 +252,7 @@ export function makePlate(m: Model, plate: number): Region {
       m.heads,
       1.37,
     )
-    heads.rows = m.heads === 3 ? 1 : m.heads === 12 ? 3 : m.heads === 32 ? 4 : 8
+    heads.rows = m.heads <= 3 ? 1 : m.heads <= 8 ? 2 : m.heads <= 15 ? 3 : m.heads <= 32 ? 4 : 8
     const pairs = { box: sub(box, 0.025, 0.719, 0.95, 0.134), count: m.kv, rows: 1 }
     return group('attention', a.type, box, 'A', () => {
       const kids = [norm('norm1', sub(box, 0.037, 0.108, 0.926, 0.061))]

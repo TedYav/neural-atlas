@@ -5,15 +5,15 @@ import './places.css'
 import projectLicense from '../LICENSE?raw'
 import interLicense from '@fontsource-variable/inter/LICENSE?raw'
 import plexLicense from '@fontsource/ibm-plex-mono/LICENSE?raw'
-import { into, type Path, type Region } from './atlas.ts'
+import { into, type Region } from './atlas.ts'
 import { Experiment, Lab, type Mode } from './experiment.ts'
 import { mountPlayer, nextBeat, removePlayer, updatePlayer } from './player.ts'
 import { Timeline, drift } from './timeline.ts'
 import { compare } from './compare.ts'
 import { home } from './view.ts'
-import { Scene, targetAt } from './draw/scene.ts'
+import { Scene } from './draw/scene.ts'
 import { space } from './draw/overview.ts'
-import type { Contents } from './draw/details.ts'
+import type { Contents, Layout } from './draw/details.ts'
 import { helpContent, modelInfo } from './guide.ts'
 import { displayMenu, el, Hud } from './hud.ts'
 import { addIcons, icon } from './icons.ts'
@@ -22,8 +22,9 @@ import { clamp, type Point } from './math.ts'
 import { exampleWeight, openTrial } from './weight-lab.ts'
 import { gpt, models, pocket, type Model } from './models.ts'
 import { showParts } from './parts.ts'
-import { aim } from './location.ts'
-import { Lens, interpolate } from './navigate.ts'
+import { aim, appearanceOf, placeHash } from './location.ts'
+import { Lens, interpolate, type Flight } from './navigate.ts'
+import { Orbit, zoomAnchor, faceOn, orbitLimit } from './orbit.ts'
 
 addIcons()
 const stage = el('stage')
@@ -34,8 +35,11 @@ const measure = () => ({
   w: stage.clientWidth,
   h: stage.clientHeight,
   dpr: Math.min(2, devicePixelRatio),
-  playback: el('app').classList.contains('playing'),
+  playback: el('app').classList.contains('playing') && !el('app').classList.contains('cinema'),
 })
+const orbit = new Orbit()
+let enterOrbitAfter: Flight | undefined
+let anchor: ReturnType<typeof zoomAnchor> | undefined
 let lens = new Lens(gpt, measure())
 let scene = new Scene(lens.view, 0)
 const labs = new Map<Model, Lab>()
@@ -58,10 +62,13 @@ let cinema = false
 let driftTime = 0
 let exitTimer = 0
 let placeTimer = 0
+let pendingHash: string | undefined
 let timeline: Timeline | undefined
 const state: Contents = {
   skin: 0,
-  constellation: false,
+  layout: 'sheets',
+  playback: false,
+  token: 0,
   labels: true,
   value: lab.value,
   inspect: lab.inspect,
@@ -79,28 +86,42 @@ function redraw() {
 function frame(now: number) {
   nowRequest = 0
   gestures.tick(now)
-  if (lens.tick(now)) dirty = true
+  const entering = enterOrbitAfter && enterOrbitAfter === lens.flight
+  if (lens.tick(now)) {
+    dirty = true
+    if (entering && !lens.flight) orbit.set(true, now, reduced.matches)
+  }
+  if (enterOrbitAfter !== lens.flight) enterOrbitAfter = undefined
   const flight = !!lens.flight && lens.flight.pause === undefined
   const dt = last ? clamp((now - last) / 1000, 0, 0.5) : 0
-  const animate = !!timeline?.playing || cinema || flight || gestures.active
+  const turning = orbit.moving && (!orbit.spinning || (lens.cam.zoom <= orbitLimit && !menu && !modal.open))
+  const animate = !!timeline?.playing || (cinema && !timeline) || flight || gestures.active || turning
   if (dirty || overlayDirty || quick || animate || dt >= 0.03) {
     last = now
     if (moving) seconds += Math.min(0.09, dt)
     let tracking = false
     if (timeline) {
       const { e } = timeline
-      const token = e.token
+      const token = state.token
+      const visit = e.visit
       const update = e.update
-      if (!modal.open && !menu) timeline.advance(dt)
-      if (e.token !== token || e.update !== update) dirty = true
+      if (!modal.open && !menu) {
+        const wasPlaying = timeline.playing
+        timeline.advance(dt)
+        // Replay the same experiment. A live training step commits at most
+        // once, no matter how many times the presentation loops.
+        if (wasPlaying && cinema && timeline.done) timeline.toggle()
+      }
+      if (e.token !== token || e.visit !== visit || e.update !== update) dirty = true
+      state.token = e.token
       if (timeline.follow) {
         const c = timeline.camera(lens)
         tracking = timeline.playing && c.zoom !== lens.cam.zoom
         if (c.x !== lens.cam.x || c.y !== lens.cam.y || c.zoom !== lens.cam.zoom) dirty = true
         lens.cam = c
       }
-      updatePlayer(timeline, lens)
-    } else if (cinema) {
+      if (!cinema) updatePlayer(timeline, lens)
+    } else if (cinema && !orbit.spinning) {
       driftTime += dt
       const { cam, path } = drift(lens, driftTime)
       if (cam.zoom !== lens.cam.zoom || dirty) {
@@ -109,15 +130,21 @@ function frame(now: number) {
         dirty = tracking = true
       }
     }
-    const active = gestures.active || flight || tracking || scrubbing
+    if (turning && orbit.tick(now, dt)) dirty = true
+    if ((tracking || turning) && state.highlight) hover()
+    state.orbit = orbit.pose
+    const content = cinema && state.layout === 'starfield' ? { ...state, labels: false } : state
+    const active = gestures.active || flight || tracking || scrubbing || turning
     if (dirty || (quick && !active)) {
-      scene.draw(lens, state, active)
+      scene.draw(lens, content, active)
       hud.update(lens, state, cinema || !!timeline, !!timeline)
-      if (!active && !timeline && !cinema) rememberPlace()
+      updateOrbit()
+      if ((!active || (turning && orbit.spinning && !gestures.active && !flight)) && !timeline && !cinema)
+        rememberPlace()
       dirty = false
       quick = active
     }
-    scene.animate(lens, state, timeline?.time ?? seconds, timeline?.motion)
+    scene.animate(lens, content, timeline?.time ?? seconds, timeline?.motion)
     overlayDirty = false
   }
   if (animate || (moving && !timeline) || quick) request()
@@ -132,6 +159,7 @@ function closeMenu(restoreFocus = false) {
   menuTrigger().setAttribute('aria-expanded', 'false')
   if (restoreFocus) menuTrigger().focus({ preventScroll: true })
   menu = ''
+  if (orbit.spinning) request()
 }
 function popover(id: 'model-list' | 'settings', keyboard = false) {
   const was = menu
@@ -146,24 +174,42 @@ function popover(id: 'model-list' | 'settings', keyboard = false) {
     menu === 'settings' ? '.palettes [aria-pressed="true"]' : '[aria-pressed="true"]',
   )
   if (keyboard) selected?.focus({ preventScroll: true })
-  if (menu === 'model-list') selected?.scrollIntoView({ block: 'nearest' })
+  if (menu === 'model-list') {
+    const choices = el(menu).querySelector<HTMLElement>('.model-choices')!
+    choices.scrollTop = 0
+    selected?.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+function currentHash(address?: string) {
+  return placeHash(lens.model, address, {
+    layout: state.layout,
+    skin: state.skin,
+    orbit: orbit.enabled ? orbit.pose : undefined,
+    spinning: orbit.spinning,
+  })
 }
 
 async function copyPlace(button: HTMLButtonElement) {
-  const address = el('inspector').querySelector<HTMLElement>('.trail')!.dataset.address
+  const address =
+    button.id === 'share-place'
+      ? el('inspector').querySelector<HTMLElement>('.trail')!.dataset.address
+      : undefined
+  const hint = button.dataset.tip
+
   const base =
     location.protocol === 'https:'
       ? location.origin + location.pathname
       : 'https://tedyav.github.io/neural-atlas/'
-  const url = base + '#' + lens.model.id + '/' + address
+  const url = base + currentHash(address)
   try {
     await navigator.clipboard.writeText(url)
     button.innerHTML = icon('check')
     button.dataset.tip = 'Link copied'
-    el('status').textContent = 'Link copied for ' + address
+    el('status').textContent = 'Link copied for ' + (address ?? lens.model.name)
     window.setTimeout(() => {
       button.innerHTML = icon('chain')
-      button.dataset.tip = 'Copy link to this spot'
+      button.dataset.tip = hint
     }, 1700)
   } catch {
     modal.innerHTML = `<button class="close" aria-label="Close">${icon('close')}</button><h2>Link to this spot</h2>
@@ -205,13 +251,63 @@ function openInfo(about: boolean) {
 }
 
 function hover(pos?: Point) {
-  const target = pos && !menu && !cinema && !lens.flight ? targetAt(lens, pos) : undefined
-  canvas.style.cursor = target ? 'pointer' : ''
-  if (state.highlight === target && !target) return
-  state.highlight = target
+  const hit =
+    pos &&
+    !menu &&
+    !cinema &&
+    !(canRotate() && orbit.moving) &&
+    !lens.flight &&
+    !(timeline?.playing && timeline.follow)
+      ? scene.target(lens, state, pos)
+      : undefined
+  canvas.style.cursor = hit ? 'pointer' : ''
+  if (!state.highlight && !hit) return
+  state.highlight = hit?.node
+  state.selectedStar = hit?.star
   overlayDirty = true
-  hud.hint(lens, state.labels && !timeline ? target : undefined, pos?.x, pos?.y, state)
+  hud.hint(lens, state.labels && !timeline?.playing ? hit?.node : undefined, pos?.x, pos?.y, state, hit?.note)
   request()
+}
+
+function canRotate() {
+  return orbit.enabled && lens.cam.zoom <= orbitLimit && !cinema
+}
+
+function updateOrbit() {
+  const available = canRotate()
+  el('orbit').setAttribute('aria-pressed', String(available))
+  el('orbit-tools').hidden = !available || !!lens.flight
+  el('spin').setAttribute('aria-pressed', String(orbit.spinning))
+  const name = orbit.spinning ? 'Pause spin' : 'Spin'
+  if (el('spin').textContent !== name) el('spin').innerHTML = icon(orbit.spinning ? 'pause' : 'play') + name
+}
+
+function toggleOrbit() {
+  anchor = undefined
+  if (canRotate()) {
+    orbit.set(false, performance.now(), reduced.matches)
+    hover()
+    redraw()
+    return
+  }
+  // If we were inspecting an interior, pull back before tilting. Otherwise
+  // the onset of 3D would erase a small model's detail in a single frame.
+  if (lens.cam.zoom > orbitLimit || lens.flight) go(0)
+  if (!orbit.enabled) {
+    if (lens.flight) enterOrbitAfter = lens.flight
+    else orbit.set(true, performance.now(), reduced.matches)
+  }
+  hover()
+  redraw()
+}
+
+function rotate(dx: number, dy: number) {
+  if (!canRotate()) return false
+  const k = (2 * Math.PI) / Math.max(430, lens.view.w * 0.82)
+  orbit.rotate(dx * k, dy * k)
+  anchor = undefined
+  redraw()
+  return true
 }
 
 function stopMotion() {
@@ -222,6 +318,7 @@ function stopMotion() {
 }
 
 function takeControl() {
+  anchor = undefined
   gestures.clear()
   closeMenu()
   stopMotion()
@@ -229,6 +326,7 @@ function takeControl() {
 
 function go(i: number, auto = false) {
   takeControl()
+  if (i > 0 && orbit.spinning) orbit.stop()
   lens.go(i, performance.now(), reduced.matches, auto)
   redraw()
 }
@@ -244,24 +342,22 @@ function divePlate(index: number) {
 
 function tap(pos: Point) {
   takeControl()
-  const target = targetAt(lens, pos)
+  const target = scene.target(lens, state, pos)?.node
   if (!target) return
   if (['input', 'output', 'layer'].includes(target.role)) {
     divePlate(target.plate)
     return
   }
-  const path = lens.pathUnder(pos)
-  const prefix = path.slice(
-    0,
-    path.findIndex((r) => r.address === target.address),
-  )
-  const fullPath: Path = [...prefix, ...into(target)]
-  lens.select(fullPath)
-  const i = lens.stops.findIndex((s) => s.node?.address === target.address)
-  if (i >= 0) go(i)
+  // A star need not be over its corresponding tile. Resolve its canonical
+  // address exactly as a shared link does, then fly to the chosen stop.
+  const old = lens.cam
+  if (!aim(lens, target.address)) return
+  const level = lens.level
+  lens.cam = old
+  go(level)
 }
 
-function setModel(m: Model, next = new Lens(m, measure())) {
+function setModel(m: Model, next = new Lens(m, measure()), focus = true) {
   const mode = timeline?.e.mode
   takeControl()
   lens = next
@@ -272,7 +368,7 @@ function setModel(m: Model, next = new Lens(m, measure())) {
   state.attention = lab.attention
   hud = new Hud(m)
   if (mode) start(mode)
-  el(mode ? 'run-model' : 'model').focus({ preventScroll: true })
+  if (focus) el(mode ? 'run-model' : 'model').focus({ preventScroll: true })
   redraw()
 }
 
@@ -288,12 +384,18 @@ function nudge(factor: number) {
 
 function pause() {
   if (timeline) {
+    hover()
     timeline.toggle()
     last = performance.now()
     redraw()
     return
   }
   const f = lens.flight
+  if (!f && orbit.spinning && canRotate()) {
+    orbit.stop()
+    redraw()
+    return
+  }
   if (f) {
     const t = performance.now()
     if (f.pause === undefined) f.pause = t
@@ -310,13 +412,29 @@ function autoZoom() {
   else go(lens.level === lens.stops.length - 1 ? 0 : lens.stops.length - 1, true)
 }
 const gestures = new Gestures(canvas, {
-  stopMotion,
+  suspended: () => cinema,
+  stopMotion: () => {
+    if (canRotate()) orbit.stop()
+    stopMotion()
+  },
+  orbit: rotate,
   pan: (dx, dy) => {
     lens.pan(dx, dy)
     redraw()
   },
   zoom: (factor, at) => {
+    const pose = state.orbit
+    if (pose && factor > 1 && lens.cam.zoom < faceOn) {
+      orbit.stop()
+      if (!anchor || Math.hypot(anchor.at.x - at.x, anchor.at.y - at.y) > 55) {
+        anchor = zoomAnchor(lens, pose, at, scene.anchor(lens, state, at))
+      }
+    } else anchor = undefined
     lens.zoomAt(factor, at)
+    if (anchor) {
+      anchor.apply(lens, at)
+      lens.select(platePath(lens.plate(anchor.index)))
+    }
     redraw()
   },
   tap,
@@ -353,6 +471,7 @@ function resize() {
       v.playback === lens.view.playback)
   )
     return
+  anchor = undefined
   lens.resize(v)
   scene = new Scene(v, state.skin)
   hud = new Hud(lens.model)
@@ -394,6 +513,7 @@ document.addEventListener('fullscreenchange', () => {
 document.addEventListener('pointerdown', (e) => {
   if (!(e.target as Element).closest('.popover,#model,#run-model,#display')) closeMenu()
 })
+modal.addEventListener('close', redraw)
 modal.addEventListener('click', (e) => {
   if ((e.target as Element).closest('.close') || (e.target === modal && !modal.matches(':hover')))
     modal.close()
@@ -405,6 +525,7 @@ function activeMode(mode: string) {
 }
 
 function start(mode: Mode, sample = false) {
+  anchor = undefined
   const speed = timeline?.e.mode === mode ? timeline.speed : 1
   const following = timeline?.e.mode === mode ? timeline.follow : undefined
   gestures.clear()
@@ -417,6 +538,8 @@ function start(mode: Mode, sample = false) {
   if (sample) timeline.seek(12.3)
   timeline.speed = speed
   timeline.follow = following ?? (timeline.follow && !reduced.matches)
+  state.playback = true
+  state.activeParameter = e.activeParameter
   state.value = e.value
   state.inspect = e.inspect
   state.attention = e.attention
@@ -432,6 +555,7 @@ function start(mode: Mode, sample = false) {
 
 function leave() {
   closeMenu()
+  anchor = undefined
   if (timeline) {
     timeline = undefined
     removePlayer()
@@ -444,6 +568,8 @@ function leave() {
   state.value = lab.value
   state.inspect = lab.inspect
   state.attention = lab.attention
+  state.playback = false
+  state.activeParameter = undefined
   state.route = undefined
   state.routes = undefined
   lens = new Lens(lab.model, measure())
@@ -460,7 +586,12 @@ function showExit() {
   exitTimer = window.setTimeout(() => el('leave-ambient').classList.add('faded'), 2600)
 }
 function ambient() {
-  leave()
+  if (timeline) {
+    closeMenu()
+    gestures.clear()
+    hover()
+    if (timeline.done) timeline.toggle()
+  } else leave()
   cinema = true
   el('app').classList.add('cinema')
   el('leave-ambient').innerHTML = icon('close') + 'Exit presentation'
@@ -471,7 +602,19 @@ function ambient() {
   resize()
   redraw()
 }
-el('leave-ambient').onclick = leave
+function exitPresentation() {
+  if (!timeline) {
+    leave()
+    return
+  }
+  cinema = false
+  clearTimeout(exitTimer)
+  el('app').classList.remove('cinema')
+  el('leave-ambient').hidden = true
+  resize()
+  redraw()
+}
+el('leave-ambient').onclick = exitPresentation
 document.addEventListener('pointermove', () => {
   if (cinema) showExit()
 })
@@ -480,7 +623,7 @@ canvas.addEventListener(
   (e) => {
     if (cinema) {
       e.stopImmediatePropagation()
-      leave()
+      exitPresentation()
     }
   },
   true,
@@ -488,6 +631,30 @@ canvas.addEventListener(
 el('brand').onclick = () => (timeline || cinema ? leave() : go(0))
 el('hello').onclick = () => start('hello')
 el('model').onclick = (e) => popover('model-list', e.detail === 0)
+let previousLayout: Layout = 'sheets'
+function changeLayout(layout: Layout) {
+  hover()
+  anchor = undefined
+  if (layout !== 'starfield') previousLayout = layout
+  state.layout = layout
+  el('starfield').setAttribute('aria-pressed', String(layout === 'starfield'))
+  redraw()
+}
+function toggleStarfield() {
+  changeLayout(state.layout === 'starfield' ? previousLayout : 'starfield')
+}
+el('starfield').onclick = toggleStarfield
+el('orbit').onclick = toggleOrbit
+el('straighten').onclick = () => {
+  orbit.set(true, performance.now(), reduced.matches, { yaw: 0, pitch: 0 })
+  go(0)
+}
+el('spin').onclick = () => {
+  if (orbit.spinning) orbit.stop()
+  else orbit.spinning = true
+  hover()
+  redraw()
+}
 el('display').onclick = (e) => popover('settings', e.detail === 0)
 el('help').onclick = () => openInfo(false)
 el('about').onclick = () => openInfo(true)
@@ -514,7 +681,7 @@ document.addEventListener('click', (e) => {
     redraw()
     return
   }
-  if (button.id === 'share-place') {
+  if (button.id === 'share-place' || button.id === 'share-model') {
     takeControl()
     void copyPlace(button)
     return
@@ -580,7 +747,7 @@ document.addEventListener('click', (e) => {
   if (model !== undefined) setModel(models.find((m) => m.id === model)!)
   if (button.classList.contains('about')) openInfo(true)
   if (button.closest('#settings')) {
-    if (layout !== undefined) state.constellation = layout === 'stars'
+    if (layout === 'sheets' || layout === 'stars' || layout === 'starfield') changeLayout(layout)
     if (skin !== undefined) {
       state.skin = +skin
       space(scene.sky, lens.view, state.skin)
@@ -605,6 +772,7 @@ el('transport').addEventListener('input', (e) => {
   const control = e.target as HTMLInputElement
   if (control.id === 'speed') timeline.speed = +control.value
   if (control.id === 'seek') {
+    hover()
     timeline.seek(+control.value)
     last = performance.now()
   }
@@ -638,15 +806,16 @@ el('playback').addEventListener('change', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (modal.open || e.metaKey || e.altKey || e.ctrlKey) return
-  if (cinema && ['Escape', ' '].includes(e.key)) {
+  if (cinema && (e.key === 'Escape' || e.key.toLowerCase() === 'p' || (!timeline && e.key === ' '))) {
     e.preventDefault()
-    leave()
+    exitPresentation()
     return
   }
   if (e.key === 'Escape') {
     if (menu) closeMenu(true)
     else if (timeline) leave()
     else if (lens.flight) takeControl()
+    else if (canRotate()) toggleOrbit()
     else go(0)
     return
   }
@@ -660,6 +829,17 @@ document.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
       e.preventDefault()
       const dir = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1
+      const across =
+        menu === 'model-list' &&
+        current >= 0 &&
+        current < models.length &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        choices[0].offsetLeft !== choices[models.length - 1].offsetLeft
+      if (across) {
+        const target = current + dir * Math.ceil(models.length / 2)
+        if (target >= 0 && target < choices.length) choices[target].focus()
+        return
+      }
       const index =
         e.key === 'Home'
           ? 0
@@ -677,7 +857,24 @@ document.addEventListener('keydown', (e) => {
   const editor = (e.target as Element).closest('select,input,textarea,[contenteditable]')
   if (editor?.getClientRects().length) return
   const key = e.key.toLowerCase()
+  if (
+    cinema &&
+    !['s', 'f', ' '].includes(key) &&
+    !(timeline && (key === 'arrowleft' || key === 'arrowright'))
+  )
+    return
   if (key === ' ' && (e.target as Element).closest('button')?.getClientRects().length && !timeline) return
+  if (canRotate() && key.startsWith('arrow') && (!timeline || e.shiftKey)) {
+    e.preventDefault()
+    takeControl()
+    const step = Math.PI / 18
+    orbit.rotate(
+      key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0,
+      key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0,
+    )
+    redraw()
+    return
+  }
   if (timeline && (key === 'arrowright' || key === 'arrowleft')) {
     e.preventDefault()
     nextBeat(timeline, key === 'arrowright' ? 1 : -1)
@@ -687,10 +884,12 @@ document.addEventListener('keydown', (e) => {
   if (key === '0' || key === 'home') go(0)
   else if (key === '+' || key === '=') nudge(2)
   else if (key === '-') nudge(0.5)
+  else if (key === 's' && !e.repeat) toggleStarfield()
+  else if (key === 'r' && !e.repeat && !cinema) toggleOrbit()
   else if (key === 'f') void fullscreen()
   else if (key === 'c' && !cinema) compare(modal, lens, state)
   else if (key === 'z' && !timeline && !cinema) autoZoom()
-  else if (key === 'p' && !timeline) cinema ? leave() : ambient()
+  else if (key === 'p' && !e.repeat) ambient()
   else if (key === '?') openInfo(false)
   else if (key === ' ') pause()
   else if (key.startsWith('arrow')) {
@@ -707,16 +906,18 @@ document.addEventListener('keydown', (e) => {
 // Keep a reload or copied address bar aligned with a settled view. Avoid
 // adding history entries for each tick of a pinch or pan.
 function rememberPlace() {
-  clearTimeout(placeTimer)
   const focus = lens.stops[lens.level].node
-  const hash = focus
-    ? '#' + lens.model.id + '/' + focus.address
-    : lens.model === gpt
-      ? ''
-      : '#' + lens.model.id
+  const hash = currentHash(focus?.address)
+  // A spin reuses one stable fragment. Debounce like any other view so a
+  // pending hashchange always gets to process an incoming link before a write.
+  if (hash === pendingHash) return
+  clearTimeout(placeTimer)
+  pendingHash = undefined
   if (hash === location.hash) return
+  pendingHash = hash
   const previous = location.href
   placeTimer = window.setTimeout(() => {
+    pendingHash = undefined
     if (location.href !== previous || timeline || cinema || lens.flight || gestures.active || scrubbing)
       return
     try {
@@ -728,10 +929,10 @@ function rememberPlace() {
   }, 400)
 }
 
-// A fragment is local to this page. Only model IDs and exact atlas
-// addresses can select a view. No prompt, generated value or training state.
+// Only a model, an exact atlas address and recognized display options can select a view.
 function readPlace() {
   clearTimeout(placeTimer)
+  pendingHash = undefined
   if (location.hash.length > 300) return
   let fragment
   try {
@@ -739,7 +940,8 @@ function readPlace() {
   } catch {
     return
   }
-  const [id, address, extra] = fragment.split('/')
+  const [path, query = ''] = fragment.split('?')
+  const [id, address, extra] = path.split('/')
   const model = models.find((m) => m.id === id)
   if (!model || extra !== undefined) return
   const next = new Lens(model, measure())
@@ -749,7 +951,15 @@ function readPlace() {
     leave()
     next.resize(measure())
   }
-  setModel(model, next)
+  const options = appearanceOf(query)
+  changeLayout(options.layout)
+  orbit.set(!!options.orbit || !!options.spinning, performance.now(), true, options.orbit)
+  orbit.spinning = !!options.spinning && !reduced.matches
+  if (state.skin !== options.skin) {
+    state.skin = options.skin
+    space(scene.sky, next.view, state.skin)
+  }
+  setModel(model, next, false)
 }
 window.addEventListener('hashchange', readPlace)
 if (location.hash) readPlace()

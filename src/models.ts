@@ -1,3 +1,4 @@
+import { catalog } from './catalog.ts'
 import {
   kimi2,
   kimi31,
@@ -20,6 +21,8 @@ export interface Model {
   layers: number
   width: number
   heads: number
+  /** Set when the joined heads have a different width from the residual stream. */
+  headWidth?: number
   kv: number
   hidden: number
   vocab: number
@@ -179,7 +182,7 @@ export const pocket: Model = {
 
 function attentionLayout(m: Model, block: number) {
   if (m.kimi) return kimiAttention(m, block)
-  const width = m.width / m.heads
+  const width = m.headWidth ?? m.width / m.heads
   return {
     type: 'Self-attention',
     method: 'standard' as const,
@@ -260,7 +263,7 @@ export function counts(m: Model) {
   }
   return result
 }
-export const models = [gpt, mixtral, llama, giant, pocket, kimi2, kimi31].sort(
+export const models = [gpt, mixtral, llama, giant, pocket, kimi2, kimi31, ...catalog].sort(
   (a, b) => counts(a).total - counts(b).total,
 )
 export const plateStart = (m: Model, plate: number) => counts(m).starts[plate]
@@ -281,7 +284,13 @@ export function projectionWork(m: Model, prefix: number, loops = 1) {
       (n, t) => n + (t.kind === 'map' ? t.rows * t.cols : 0),
       0,
     )
-    total += qkvo + experts + b.router + 3 * b.shared * b.hidden * d + extra + (m.kimi ? 0 : 2 * d * prefix)
+    total +=
+      qkvo +
+      experts +
+      b.router +
+      3 * b.shared * b.hidden * d +
+      extra +
+      (m.kimi ? 0 : 2 * heads * a.qRows * prefix)
   }
   return (
     total * loops +

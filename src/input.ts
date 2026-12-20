@@ -1,9 +1,11 @@
 import { clamp, type Point } from './math.ts'
 
 interface Handlers {
+  suspended?(): boolean
   stopMotion(): void
   zoom(factor: number, at: Point): void
   pan(dx: number, dy: number): void
+  orbit?(dx: number, dy: number): boolean
   tap(at: Point): void
   hover(at?: Point): void
   requestFrame(): void
@@ -16,6 +18,7 @@ const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) /
 export class Gestures {
   private h: Handlers
   private amount = 0
+  private dragging = false
   private at = { x: 0, y: 0 }
   private lastTime = 0
   private previous = 0
@@ -30,7 +33,7 @@ export class Gestures {
     let origin: Point | undefined
     let moved = false
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return
+      if (e.button !== 0 || h.suspended?.()) return
       this.clear()
       h.stopMotion()
       h.hover()
@@ -43,6 +46,7 @@ export class Gestures {
       fingers.set(e.pointerId, pt)
     })
     canvas.addEventListener('pointermove', (e) => {
+      if (h.suspended?.()) return
       const pos = local(e)
       const last = fingers.get(e.pointerId)
       if (!last) {
@@ -51,8 +55,11 @@ export class Gestures {
       }
       if (origin && distance(pos, origin) > 4) moved = true
       if (!moved) return
+      this.dragging = true
       if (fingers.size === 1) {
-        h.pan(pos.x - last.x, pos.y - last.y)
+        const dx = pos.x - last.x,
+          dy = pos.y - last.y
+        if (e.shiftKey || !h.orbit?.(dx, dy)) h.pan(dx, dy)
       } else if (fingers.size === 2) {
         const other = Array.from(fingers.entries()).find(([id]) => id !== e.pointerId)![1]
         const a = midpoint(last, other)
@@ -66,7 +73,13 @@ export class Gestures {
     const release = (e: PointerEvent) => {
       const tapped = fingers.has(e.pointerId) && !moved && e.type === 'pointerup'
       fingers.delete(e.pointerId)
-      if (!fingers.size) origin = undefined
+      if (!fingers.size) {
+        origin = undefined
+        if (this.dragging) {
+          this.dragging = false
+          h.requestFrame()
+        }
+      }
       if (tapped) h.tap(local(e))
     }
     canvas.addEventListener('pointerup', release)
@@ -77,6 +90,7 @@ export class Gestures {
       'wheel',
       (e) => {
         e.preventDefault()
+        if (h.suspended?.()) return
         h.stopMotion()
         h.hover()
         this.at = local(e)
@@ -102,7 +116,7 @@ export class Gestures {
     })
     canvas.addEventListener('gesturechange', (e) => {
       e.preventDefault()
-      if (fingers.size >= 2) return
+      if (fingers.size >= 2 || h.suspended?.()) return
       const event = e as MouseEvent & { scale: number }
       this.clear()
       h.stopMotion()
@@ -111,7 +125,7 @@ export class Gestures {
     })
   }
   get active() {
-    return this.amount !== 0
+    return this.dragging || this.amount !== 0
   }
   clear() {
     this.amount = 0

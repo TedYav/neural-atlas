@@ -4,8 +4,8 @@
   top: var(--menu-top);
   max-height: calc(100% - var(--menu-top) - 8px);
 }
-#app.cinema { --top: 0px; --dock: 0px }
-#app.cinema > :is(#top,#dock,#transport) { display: none }
+#app.cinema, #app.playing.cinema { --top: 0px; --dock: 0px }
+#app.cinema #playback, #app.cinema #orbit-tools, #app.cinema > :is(#top,#dock,#transport) { display: none }
 #app.cinema #stage { grid-row: 2 }
 #app.cinema canvas { cursor: none }
 #leave-ambient {

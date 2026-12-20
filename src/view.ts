@@ -63,8 +63,8 @@ export function projection(m: Model, v: View, cam: Camera) {
       skew: skew * ratio,
     }
   }
-  function project(index: number, u: number, v: number) {
-    return onPlate(plate(index), u, v)
+  function project(index: number, u: number, v: number, z = 0) {
+    return { ...onPlate(plate(index), u, v), z }
   }
   function at(x: number, y: number, index = clamp(Math.round((x - cx) / pitch + cam.x), 0, m.layers + 1)) {
     const face = plate(index)
@@ -76,6 +76,8 @@ export function projection(m: Model, v: View, cam: Camera) {
   const last = Math.min(m.layers + 1, Math.floor(cam.x + cx / pitch + 0.6))
   return {
     plate,
+    rotated: false,
+    spread: 1,
     project,
     at,
     first,

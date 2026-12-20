@@ -11,6 +11,10 @@ function write(ctx: Pen, x: number, y: number, name: string, color: string, size
   ctx.font = mono ? `400 ${size}px "Plex Mono", monospace` : `530 ${size}px Inter, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  ctx.strokeStyle = '#081023db'
+  ctx.lineWidth = 3
+  ctx.lineJoin = 'round'
+  ctx.strokeText(name, x, y)
   ctx.fillText(name, x, y)
 }
 
@@ -24,6 +28,7 @@ function arcs(
   c: RGB,
   sec: number,
   label: boolean,
+  stars: boolean,
   detail = false,
 ) {
   const { tokens, shares, live } = sample
@@ -80,13 +85,16 @@ function arcs(
     light(ctx, px, py, 5 + shares[i] * 6, c, opacity)
     dot(ctx, px, py, 0.8 + shares[i] * 0.88, ink(tint(color, 0.6), opacity))
     const w = Math.min(pitch - 2, (compact ? 16 : 24) + tokens[i].length * size * 0.55)
-    ctx.beginPath()
-    ctx.roundRect(x - w / 2, base, w, chip, 5)
-    ctx.fillStyle = ink(blend(c, [5, 12, 23], self ? 0.76 : 0.917))
-    ctx.fill()
-    ctx.strokeStyle = ink(c, self ? 0.98 : 0.37)
-    ctx.lineWidth = 0.9
-    ctx.stroke()
+    if (stars) light(ctx, x, base, 13, c, opacity)
+    else {
+      ctx.beginPath()
+      ctx.roundRect(x - w / 2, base, w, chip, 5)
+      ctx.fillStyle = ink(blend(c, [5, 12, 23], self ? 0.76 : 0.917))
+      ctx.fill()
+      ctx.strokeStyle = ink(c, self ? 0.98 : 0.37)
+      ctx.lineWidth = 0.9
+      ctx.stroke()
+    }
     if (label) {
       const fs = Math.min(size, (pitch - 3) / Math.max(1, tokens[i].length * 0.58))
       write(ctx, x, cy, tokens[i], ink(tint(c, self ? 0.92 : 0.69)), fs)
@@ -189,7 +197,7 @@ export function contextDiagram(ctx: Pen, lens: Lens, state: Contents, sec: numbe
       const h = selected?.index ?? (pair ? (pair.index * m.heads) / m.kv : Math.floor(m.heads * 0.38))
       if (a.h > (kda ? 24 : 37) && a.w > 105 && a.x + a.w > 0 && a.x < view.w) {
         if (kda) memory(ctx, a, color, sec, state.labels)
-        else arcs(ctx, a, h, state.attention(i, h), color, sec, state.labels)
+        else arcs(ctx, a, h, state.attention(i, h), color, sec, state.labels, state.layout === 'starfield')
       }
       const f = screen(face, sub(feed.box, 0.028, 0.177, 0.944, 0.232))
       if (!config.routed && f.h > 35 && f.w > 96 && f.x + f.w > 0 && f.x < view.w) {
@@ -212,7 +220,18 @@ export function contextDiagram(ctx: Pen, lens: Lens, state: Contents, sec: numbe
           continue
         const a = sub(r, 0.2, 0.006, 0.6, 0.221)
         if (kda) memory(ctx, a, color, sec, state.labels)
-        else arcs(ctx, a, head.index, state.attention(i, head.index), color, sec, state.labels, true)
+        else
+          arcs(
+            ctx,
+            a,
+            head.index,
+            state.attention(i, head.index),
+            color,
+            sec,
+            state.labels,
+            state.layout === 'starfield',
+            true,
+          )
       }
     ctx.restore()
   }

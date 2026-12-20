@@ -40,8 +40,8 @@ export function starAt(p: Projection, m: Model, i: number, j: number) {
   return p.project(i, u, v)
 }
 
-function clusters(lens: Lens, state: Contents) {
-  const { p, model: m } = lens
+function clusters(lens: Lens, state: Contents, p: Projection) {
+  const { model: m } = lens
   const radius = clamp(p.pitch / 19, 1.15, 5.1)
   const groups: Cluster[][] = []
   const first = Math.max(0, p.first - 1)
@@ -122,14 +122,15 @@ function glowNode(ctx: Pen, node: Cluster, color: RGB, key: number, nearby: bool
 
 /** A sampled connectome view of the same sheets. Each cluster stands for
  * features in a dense block or a group of one or more routed experts. */
-export function constellation(ctx: Pen, lens: Lens, state: Contents, quick: boolean) {
+export function constellation(ctx: Pen, lens: Lens, state: Contents, quick: boolean, p: Projection) {
   const paths: Strand[][] = []
-  const { groups, first, last } = clusters(lens, state)
-  const { model: m, p, view: v } = lens
+  const { groups, first, last } = clusters(lens, state, p)
+  const { model: m, view: v } = lens
   const dense = p.pitch < 20
   const end = m.layers + 2
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha *= 0.37 + 0.63 * p.spread
   for (let i = first; i <= last + 1; i++) {
     const a = groups[i],
       b = groups[i + 1]
@@ -168,7 +169,7 @@ export function constellation(ctx: Pen, lens: Lens, state: Contents, quick: bool
         Math.min(v.w * 0.32, p.pitch * 1.9),
         p.height * 0.87,
         c,
-        dense ? 0.058 : 0.09,
+        (dense ? 0.058 : 0.09) * p.spread,
       )
     }
   }
@@ -193,9 +194,10 @@ export function sparks(
   state: Contents,
   paths: Strand[][],
   sec: number,
+  p: Projection,
   signal?: Signal,
 ) {
-  const { first, last } = lens.p
+  const { first, last } = p
   const m = lens.model
   const direction = signal?.reverse ? -1 : 1
   ctx.save()
