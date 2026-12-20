@@ -1,6 +1,6 @@
 # Credits
 
-Neural Atlas is an original interactive visualization by TedYav, released under the [MIT License](LICENSE). The network artwork, icons and diagrams are drawn in code. The overview image is a screenshot of the app.
+Neural Atlas is an original interactive visualization by TedYav, released under the [MIT License](LICENSE). The network artwork, icons and diagrams are drawn in code. The overview and Starfield images are screenshots of the app.
 
 ## Included in the web page
 

@@ -2,7 +2,7 @@
 
 Follow a word through a transformer, from a whole model down to one multiplication.
 
-[Explore Neural Atlas in your browser](https://tedyav.github.io/neural-atlas/)
+[Explore Neural Atlas](https://tedyav.github.io/neural-atlas/) · [Watch the 3D Starfield](https://tedyav.github.io/neural-atlas/#gpt2?view=starfield&orbit=spin)
 
 ![Twelve luminous transformer blocks between the input and output of GPT-2 Small](docs/overview.jpg)
 
@@ -20,6 +20,14 @@ Then try three small experiments.
 2. **Follow a word.** Choose **Mixtral 8×7B** and **Inference**. Look for two lit experts in each block. When the next token enters, the route changes and the previous token’s keys and values remain available.
 3. **Change the answer.** Choose **Pocket GPT** and **Change one real weight**. Drag left until “The sky is blue” turns into “The sky is black”. Close the experiment to restore the original number. In **Training**, watch a real gradient step change the weights and the loss.
 
+### Watch the stars light up
+
+[Open Mixtral in 3D](https://tedyav.github.io/neural-atlas/#mixtral?view=starfield&orbit=23,-2) and choose **Inference**. Each block has eight expert stars. Watch the mint signal travel through just two, then pause and click one to see the weights inside. In [Pocket GPT](https://tedyav.github.io/neural-atlas/#pocket?view=starfield), each of the 24 stars per block leads to a real neuron.
+
+[![A pink pulse travels backward through the stars of GPT-2 Small during an illustrated training pass](docs/starfield.jpg)](https://tedyav.github.io/neural-atlas/#gpt2?view=starfield&orbit=28,-4)
+
+For an ambient loop, open [GPT-2 Small](https://tedyav.github.io/neural-atlas/#gpt2?view=starfield&orbit=-35,16), choose **Training**, switch off **Follow update** and start **Spin**. Set speed to **0.5×** to see exactly one orbit per training pass. Press **P** or choose **Display → Presentation mode**. Watch pink travel backward, then gold light up the weights that change. Tap to get the controls back.
+
 ### Read a block
 
 Open [block 47 in Atlas 10T](https://tedyav.github.io/neural-atlas/#giant/47). Its attention and expert panels get equal space so you can explore both. The thin strip above them shows their share of the block’s parameters. The mixture of experts holds **99.45%**. Tap the colored squares below to compare areas. A single expert has **768 times** as many parameters as the query projection of one head.
@@ -32,17 +40,21 @@ The address above the map tells you where you are. In `47:04:E:83:227`, the part
 | --- | --- |
 | Zoom at a point | Wheel or pinch |
 | Pan | Drag or arrow keys |
+| Toggle Starfield | **Starfield** or `S` at any zoom |
+| Rotate the whole model | **3D** or `R`, then drag or use the arrow keys. Shift-drag pans |
+| Orbit hands-free | **Spin**. Drag to take over |
 | Inspect a part | Click or tap it |
 | Compare the areas of all 17 models | Click the parameter count or press `C` |
 | Compare parts of a block | Tap the two colored squares below it |
-| Return to a parent or share a view | Tap a segment of the address or its link icon |
+| Return to a parent | Tap a segment of the address |
+| Share a view | Tap the link icon by the model name or address |
 | Change scale | Drag the ruler, click its labels, or use `+` and `−` |
 | Cinematic zoom | **Auto zoom** or `Z`. From a weight, the trip goes outward |
 | Fit the whole model | `0` or Home |
 | Follow a token or update | Enable the camera in the playback strip |
 | Control time | Space, the scrubber, the speed selector, or left and right arrows during playback |
-| Hide the interface and drift through the model | `P` or **Display → Presentation mode** |
-| Change the look | **Display** has crystal sheets, a constellation view and three palettes |
+| Present a slow zoom, a spin or the current replay | `P` or **Display → Presentation mode** |
+| Change the look | **Display** has three network styles and three palettes |
 | Full screen, help, exit | `F`, `?`, Escape |
 
 ## What’s real?
@@ -96,7 +108,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-For the additional engines, install them with `npx playwright install webkit firefox` and run `npx playwright test --browser all` after building. The two-finger input test uses Chromium’s touch injection.
+For the additional engines, install them with `npx playwright install webkit firefox` and run `npx playwright test --browser all` after building. The pinch and one-finger rotation tests use Chromium’s touch injection.
 
 The app uses TypeScript, Canvas 2D and Vite. No runtime service or API key is needed. Inter and IBM Plex Mono are bundled through Fontsource. Their licenses are in the help dialog.
 
