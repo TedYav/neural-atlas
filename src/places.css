@@ -38,6 +38,7 @@
 #part-scale strong { font-size:18px;letter-spacing:-.4px;font-weight:540 }
 #part-scale svg { color:var(--soft);width:15px;margin-left:-12px }
 #modal:has(.part-dialog) { width:min(560px,100vw - 28px) }
+.part-dialog .layouts button[aria-pressed="true"] { background:#143137; box-shadow:inset 0 0 0 1px #76efda47 }
 #part-graph { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px; margin:20px 0 18px }
 .part-column { display:flex;flex-direction:column;text-align:center;align-items:center;gap:2px;font-size:12px }
 .part-column strong { color:#f3f6fb;font-weight:550;font-size:14px }
@@ -105,7 +106,7 @@
   .trail:has(.segment:nth-of-type(3)) + #in-frame + .subject { font-size:11px }
   .subject { margin-top:3px }
   #modal:has(.part-dialog) { padding:17px 15px;max-height:94dvh }
-  #modal .part-dialog h2 { font-size:18px; margin-block-start:13px }
+  #modal .part-dialog h2 { font-size:18px; margin-block-start:22px;margin-right:0 }
   #part-graph { margin:12px 0 }
   #modal .part-dialog .ratio-explainer {font-size:14px}
   #modal .part-dialog .basis {font-size:12px; line-height:1.4}

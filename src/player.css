@@ -1,5 +1,9 @@
 #app.playing { --dock: 164px }
-#app.playing #model-list { top: calc(var(--top) + 66px) }
+#app.playing #model-list {
+  --menu-top: calc(var(--top) + 66px);
+  top: var(--menu-top);
+  max-height: calc(100% - var(--menu-top) - 8px);
+}
 #app.cinema { --top: 0px; --dock: 0px }
 #app.cinema > :is(#top,#dock,#transport) { display: none }
 #app.cinema #stage { grid-row: 2 }

@@ -58,7 +58,7 @@ A block has two normalizations, attention, an optional router and all its feedfo
 
 In K3.1 Pro a routed expert uses a compressed input of width 3,584. Its three matrices hold `3 × 3,584 × 3,072 = 33,030,144` numbers. A shared expert uses the full width of 7,168 and holds twice as many.
 
-As a cross-check, every block in each index has the same tensor names as its example of that type. Repeating the stored byte counts for those examples and adding the remaining tensors reproduces the indexes’ total sizes exactly. Kimi K2 occupies 1,029,173,256,720 bytes and Kimi K3.1 Pro occupies 1,561,217,377,280 bytes in these representations. Quantization changes storage size without changing the number of logical weights.
+As a cross-check, every block in each index has the same tensor names as its example of that type. Repeating the stored byte counts for those examples and adding the remaining tensors reproduces the indexes’ total sizes exactly. The files hold 1,029,173,256,720 bytes of tensor data for Kimi K2 and 1,561,217,377,280 for Kimi K3.1 Pro, excluding file headers. Quantization changes storage size without changing the number of logical weights.
 
 The overview shows Moonshot’s published active sizes of 32B and 104B. Including the entire input table, the selected and shared text paths sum to 32,861,500,928 and 105,542,546,176 respectively. Excluding that table gives about 31.69B and 104.37B, consistent with the published figures after rounding. The image encoder and bridge stay idle during the text example.
 

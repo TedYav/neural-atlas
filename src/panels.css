@@ -30,8 +30,8 @@
   justify-content: flex-start;
   gap: 10px;
 }
-.popover button:hover { background: #ffffff0a }
-.popover button[aria-pressed="true"] { background: #76efda0e; color: var(--accent) }
+.popover button:hover, .layouts button:hover { background: #ffffff0a }
+.popover button[aria-pressed="true"], .layouts button[aria-pressed="true"] { background: #76efda0e; color: var(--accent) }
 .popover b { font-weight: 550; display: block }
 .popover small { font-size: 11.5px; color: var(--soft) }
 .popover .model-count { font: 12px var(--mono); margin-left: auto }
@@ -324,5 +324,4 @@
 }
 @media (max-height: 510px) {
   #model-list { max-height: calc(100% - 58px) }
-  #app.playing #model-list { top: 44px }
 }

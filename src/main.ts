@@ -57,6 +57,7 @@ let scrubbing = false
 let cinema = false
 let driftTime = 0
 let exitTimer = 0
+let placeTimer = 0
 let timeline: Timeline | undefined
 const state: Contents = {
   skin: 0,
@@ -112,6 +113,7 @@ function frame(now: number) {
     if (dirty || (quick && !active)) {
       scene.draw(lens, state, active)
       hud.update(lens, state, cinema || !!timeline, !!timeline)
+      if (!active && !timeline && !cinema) rememberPlace()
       dirty = false
       quick = active
     }
@@ -263,6 +265,7 @@ function setModel(m: Model, next = new Lens(m, measure())) {
   const mode = timeline?.e.mode
   takeControl()
   lens = next
+  if (!scene.fits(lens.view)) scene = new Scene(lens.view, state.skin)
   lab = labFor(m)
   state.value = lab.value
   state.inspect = lab.inspect
@@ -346,6 +349,7 @@ function resize() {
     (v.w === lens.view.w &&
       v.h === lens.view.h &&
       v.dpr === lens.view.dpr &&
+      scene.fits(v) &&
       v.playback === lens.view.playback)
   )
     return
@@ -700,13 +704,38 @@ document.addEventListener('keydown', (e) => {
   redraw()
 })
 
+// Keep a reload or copied address bar aligned with a settled view. Avoid
+// adding history entries for each tick of a pinch or pan.
+function rememberPlace() {
+  clearTimeout(placeTimer)
+  const focus = lens.stops[lens.level].node
+  const hash = focus
+    ? '#' + lens.model.id + '/' + focus.address
+    : lens.model === gpt
+      ? ''
+      : '#' + lens.model.id
+  if (hash === location.hash) return
+  const previous = location.href
+  placeTimer = window.setTimeout(() => {
+    if (location.href !== previous || timeline || cinema || lens.flight || gestures.active || scrubbing)
+      return
+    try {
+      history.replaceState(history.state, '', previous.split('#')[0] + hash)
+    } catch {
+      // An embedded or local document may have restricted history access.
+      // The explicit link button still works independently of the URL bar.
+    }
+  }, 400)
+}
+
 // A fragment is local to this page. Only model IDs and exact atlas
 // addresses can select a view. No prompt, generated value or training state.
 function readPlace() {
-  if (!location.hash || location.hash.length > 300) return
+  clearTimeout(placeTimer)
+  if (location.hash.length > 300) return
   let fragment
   try {
-    fragment = decodeURIComponent(location.hash.slice(1))
+    fragment = decodeURIComponent(location.hash.slice(1)) || gpt.id
   } catch {
     return
   }
@@ -723,5 +752,5 @@ function readPlace() {
   setModel(model, next)
 }
 window.addEventListener('hashchange', readPlace)
-readPlace()
+if (location.hash) readPlace()
 request()

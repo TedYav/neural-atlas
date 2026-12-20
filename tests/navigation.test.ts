@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { center, noise } from '../src/math.ts'
-import { models } from '../src/models.ts'
+import { models, kimi31 } from '../src/models.ts'
+import { aim } from '../src/location.ts'
 import { anchoredZoom, interpolate, Lens, plateLimit } from '../src/navigate.ts'
-import { detailOpacity } from '../src/draw/scene.ts'
+import { detailOpacity, targetAt } from '../src/draw/scene.ts'
 import { home, projection } from '../src/view.ts'
 
 const wide = { w: 1440, h: 734, dpr: 2 }
@@ -117,5 +118,21 @@ test('a landscape phone with browser chrome can still show the weight value in t
     lens.cam = lens.last.cam
     const { w, h } = lens.last.node!.box
     assert.ok(Math.min(w * lens.p.width, h * lens.p.height) >= 54, m.name)
+  }
+})
+
+test('a tap can enter a three-pixel expert from the phone panel, including its gutter', () => {
+  const lens = new Lens(kimi31, { w: 320, h: 405, dpr: 2 })
+  assert.ok(aim(lens, '48:F'))
+  const feed = lens.path[1]
+  const experts = feed.children.filter((n) => n.role === 'expert')
+  for (const n of [0, 45, 450, 895]) {
+    const r = experts[n]
+    const b = r.box
+    assert.ok(b.h * lens.p.height < 6)
+    for (const delta of [0, 0.54]) {
+      const pos = lens.p.project(48, b.x + b.w * (0.5 + delta), b.y + b.h * 0.5)
+      assert.equal(targetAt(lens, pos)?.address, r.address)
+    }
   }
 })

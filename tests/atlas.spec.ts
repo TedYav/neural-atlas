@@ -494,3 +494,91 @@ test('Kimi tours distinguish routed experts, shared experts and persistent memor
   await expect(page.locator('.expert-city b')).toHaveCount(384)
   await expect(page.locator('.expert-city .on')).toHaveCount(8)
 })
+
+test('a resize and address jump in one frame resizes every drawing surface', async ({ page }) => {
+  await page.goto(pageURL + '#giant/47:04:E:83')
+  await expect(page.locator('.trail')).toHaveAttribute('data-address', '47:04:E:83')
+  await page.mouse.move(680, 400)
+  // A fragment can be processed before the window or ResizeObserver event.
+  // Use a single browser task to exercise that ordering on every engine.
+  const run = async (height: number) => {
+    await page.evaluate((h) => {
+      const stage = document.getElementById('stage')!
+      stage.style.width = '320px'
+      stage.style.height = h + 'px'
+      location.hash = h === 405 ? 'giant/47:04:E:83:227' : 'giant/47:04:E:83:228'
+      window.dispatchEvent(new Event('hashchange'))
+      window.dispatchEvent(new Event('resize'))
+    }, height)
+    await frame(page)
+    const sizes = await page.locator('#stage canvas').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const c = node as HTMLCanvasElement,
+          dpr = Math.min(2, devicePixelRatio)
+        return [c.width / dpr, c.height / dpr]
+      }),
+    )
+    expect(sizes).toEqual(Array.from({ length: 3 }, () => [320, height]))
+  }
+  await run(405)
+  await run(380)
+})
+
+test('comparison tabs show the current choice and clear the close target', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto(pageURL + '#kimi-k31/48')
+  await page.locator('#part-scale').click()
+  const modal = page.locator('#modal')
+  const hit = await modal.evaluate((dialog) => {
+    const close = dialog.querySelector('.close')!.getBoundingClientRect()
+    const title = document.createRange()
+    title.selectNodeContents(dialog.querySelector('h2')!)
+    return [...title.getClientRects()].some(
+      (r) => r.right > close.left - 4 && r.bottom > close.top - 4 && r.top < close.bottom + 4,
+    )
+  })
+  expect(hit).toBe(false)
+  for (const mode of ['part', 'shared', 'block']) {
+    await page.locator('[data-compare="' + mode + '"]').click()
+    await page.mouse.move(0, 0)
+    const tab = modal.locator('[aria-pressed=true]')
+    await expect(tab).toHaveAttribute('data-compare', mode)
+    const background = (n: HTMLElement) => getComputedStyle(n).backgroundColor
+    expect(await tab.evaluate(background)).not.toEqual(
+      await modal.locator('[aria-pressed=false]').first().evaluate(background),
+    )
+  }
+})
+
+test('a settled link follows navigation without adding history for each zoom', async ({ page }) => {
+  await page.goto(pageURL + '#giant/47:04:E:83:227')
+  const trail = page.locator('.trail')
+  await expect(trail).toHaveAttribute('data-address', '47:04:E:83:227')
+  const length = await page.evaluate(() => history.length)
+  await trail.locator('.segment').nth(1).click()
+  await expect(page).toHaveURL(pageURL + '#giant/47:04')
+  expect(await page.evaluate(() => history.length)).toBe(length)
+  await page.reload()
+  await expect(trail).toHaveAttribute('data-address', '47:04')
+  await page.keyboard.press('0')
+  await expect(page).toHaveURL(pageURL + '#giant')
+  await choose(page, 'kimi-k2')
+  await expect(page).toHaveURL(pageURL + '#kimi-k2')
+  await choose(page, 'gpt2')
+  await expect(page).toHaveURL(pageURL)
+})
+
+test('a short landscape player keeps the bottom of the model menu reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 802, height: 293 })
+  await page.locator('button[data-mode=inference]').click()
+  await page.locator('#play-toggle').click()
+  await page.locator('#run-model').click()
+  await fits(page, '#model-list')
+  const list = (await page.locator('#model-list').boundingBox())!
+  const header = (await page.locator('#top').boundingBox())!
+  expect(list.y).toBeGreaterThanOrEqual(header.y + header.height)
+  await page.locator('#model-list').evaluate((node) => (node.scrollTop = node.scrollHeight))
+  await fits(page, '#compare')
+  await page.locator('#compare').click()
+  await expect(page.locator('#discs')).toBeVisible()
+})
