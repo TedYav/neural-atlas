@@ -819,6 +819,7 @@ test('presentation replays one live training step and returns to the same player
   await page.locator('button[data-mode=training]').click()
   await page.locator('#play-toggle').click()
   await seek(page, 23.94)
+  await expect(page.locator('#memo .figure')).toContainText('→')
   const result = await page.locator('#memo .figure').innerText()
   await page.locator('#display').click()
   await page.locator('#ambient').click()
@@ -844,4 +845,35 @@ test('presentation replays one live training step and returns to the same player
   await expect(page.locator('.run-source')).toHaveText('Live · step 2')
   await page.keyboard.press('Escape')
   await expect(page.locator('#model-name')).toHaveText('Pocket GPT')
+})
+
+test('continuous spin never replaces an incoming address with the old model', async ({ page }) => {
+  for (const [before, after] of [
+    ['gpt2', 'mixtral'],
+    ['giant', 'pocket'],
+    ['mixtral', 'llama-8b'],
+  ]) {
+    await page.goto(pageURL + '#' + before + '?view=starfield&orbit=42,-8')
+    await expect(page.locator('#model-name')).toHaveText(models.find((m) => m.id === before)!.name)
+    await frame(page)
+    const hash = '#' + after + '?view=starfield&orbit=21,19'
+    // Change fragments during the same rendering opportunity as an animated
+    // paint. The hash has changed already when the old frame gets its turn.
+    await page.evaluate(
+      (h) =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              location.hash = h
+              done()
+            })
+            document.querySelector<HTMLButtonElement>('#spin')!.click()
+          }),
+        ),
+      hash,
+    )
+    await expect(page.locator('#model-name')).toHaveText(models.find((m) => m.id === after)!.name)
+    await expect(page).toHaveURL(pageURL + hash)
+    await expect(page.locator('#spin')).toHaveAttribute('aria-pressed', 'false')
+  }
 })

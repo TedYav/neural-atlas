@@ -61,6 +61,7 @@ let cinema = false
 let driftTime = 0
 let exitTimer = 0
 let placeTimer = 0
+let pendingHash: string | undefined
 let timeline: Timeline | undefined
 const state: Contents = {
   skin: 0,
@@ -889,20 +890,18 @@ document.addEventListener('keydown', (e) => {
 // Keep a reload or copied address bar aligned with a settled view. Avoid
 // adding history entries for each tick of a pinch or pan.
 function rememberPlace() {
-  clearTimeout(placeTimer)
   const focus = lens.stops[lens.level].node
   const hash = currentHash(focus?.address)
+  // A spin reuses one stable fragment. Debounce like any other view so a
+  // pending hashchange always gets to process an incoming link before a write.
+  if (hash === pendingHash) return
+  clearTimeout(placeTimer)
+  pendingHash = undefined
   if (hash === location.hash) return
-  if (orbit.spinning) {
-    try {
-      history.replaceState(history.state, '', location.href.split('#')[0] + hash)
-    } catch {
-      /* use the explicit share button */
-    }
-    return
-  }
+  pendingHash = hash
   const previous = location.href
   placeTimer = window.setTimeout(() => {
+    pendingHash = undefined
     if (location.href !== previous || timeline || cinema || lens.flight || gestures.active || scrubbing)
       return
     try {
@@ -917,6 +916,7 @@ function rememberPlace() {
 // Only a model, an exact atlas address and recognized display options can select a view.
 function readPlace() {
   clearTimeout(placeTimer)
+  pendingHash = undefined
   if (location.hash.length > 300) return
   let fragment
   try {
