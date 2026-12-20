@@ -20,7 +20,8 @@ import { bindRuler, Gestures } from './input.ts'
 import { clamp, type Point } from './math.ts'
 import { exampleWeight, openTrial } from './weight-lab.ts'
 import { gpt, models, pocket, type Model } from './models.ts'
-import { Lens, focusOn, interpolate } from './navigate.ts'
+import { aim } from './location.ts'
+import { Lens, interpolate } from './navigate.ts'
 
 addIcons()
 const stage = el('stage')
@@ -222,18 +223,12 @@ function tap(pos: Point) {
   const path = lens.pathUnder(pos)
   const prefix = path.slice(
     0,
-    path.findIndex((r) => r.role === target.role),
+    path.findIndex((r) => r.address === target.address),
   )
   const fullPath: Path = [...prefix, ...into(target)]
   lens.select(fullPath)
-  const i = lens.stops.findIndex((s) => s.node?.role === target.role)
-  if (i >= 0) {
-    go(i)
-  } else {
-    const { w, h } = target.box
-    const zoom = lens.p.layerZoom * Math.min(1 / w, 1.4 / h)
-    lens.fly(focusOn(target, zoom), performance.now(), reduced.matches ? 0 : 500)
-  }
+  const i = lens.stops.findIndex(s=>s.node?.address===target.address)
+  if (i>=0) go(i)
 }
 
 function setModel(m: Model) {
@@ -394,6 +389,7 @@ function start(mode: Mode, sample = false) {
   state.inspect = e.inspect
   state.attention = e.attention
   state.route = e.model.experts > 1 ? e.route : undefined
+  state.routes = e.model.experts > 1 ? (layer)=>e.experts(layer) : undefined
   lens.select(e.path)
   mountPlayer(timeline)
   activeMode(mode === 'hello' ? 'inference' : mode)
@@ -417,6 +413,7 @@ function leave() {
   state.inspect = lab.inspect
   state.attention = lab.attention
   state.route = undefined
+  state.routes = undefined
   lens = new Lens(lab.model, measure())
   scene = new Scene(lens.view, state.skin)
   hud = new Hud(lab.model)
@@ -538,7 +535,7 @@ document.addEventListener('click', (e) => {
   }
   if (plate !== undefined) divePlate(+plate)
   if (level !== undefined) go(+level)
-  if (model !== undefined) setModel(models[+model])
+  if (model !== undefined) setModel(models.find(m=>m.id===model)!)
   if (button.classList.contains('about')) openInfo(true)
   if (button.closest('#settings')) {
     if (layout !== undefined) state.constellation = layout === 'stars'
@@ -638,7 +635,7 @@ document.addEventListener('keydown', (e) => {
   const editor = (e.target as Element).closest('select,input,textarea,[contenteditable]')
   if (editor?.getClientRects().length) return
   const key = e.key.toLowerCase()
-  if (key === ' ' && (e.target as Element).closest('button') && !timeline) return
+  if (key === ' ' && (e.target as Element).closest('button')?.getClientRects().length && !timeline) return
   if (timeline && (key === 'arrowright' || key === 'arrowleft')) {
     e.preventDefault()
     nextBeat(timeline, key === 'arrowright' ? 1 : -1)
@@ -665,4 +662,19 @@ document.addEventListener('keydown', (e) => {
   redraw()
 })
 
+// A fragment is local to this page. Only model IDs and exact atlas
+// addresses can select a view. No prompt, generated value or training state.
+function readPlace() {
+  const [id,address,extra]=location.hash.slice(1).split('/')
+  const model=models.find(m=>m.id===id)
+  if (!model || extra!==undefined)return
+  const next=new Lens(model, measure())
+  if(address && !aim(next,address))return
+  if(timeline||cinema)leave()
+  setModel(model)
+  if(address)aim(lens,address)
+  redraw()
+}
+window.addEventListener('hashchange',readPlace)
+readPlace()
 request()

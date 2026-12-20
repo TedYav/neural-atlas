@@ -27,6 +27,7 @@ export interface Contents {
   labels: boolean
   skin: number
   route?: (layer: number, expert: number) => boolean
+  routes?: (layer:number)=>number[]
   highlight?: Region
 }
 
@@ -417,8 +418,8 @@ function group(d: Context, node: Region, c: RGB) {
   const small = Math.min(w, h)
   const alpha = ctx.globalAlpha
   const { role, start, title } = node
-  const expert = role === 'expert'
-  const routed = expert && d.route
+  const expert = role === 'expert' || role==='shared'
+  const routed = role==='expert' && d.route
   const selected = routed && d.route!(node.plate, node.index)
   if (routed && !selected) ctx.globalAlpha *= 0.24
   if (selected) c = positive
@@ -496,9 +497,9 @@ function group(d: Context, node: Region, c: RGB) {
           }
         }
       }
-      if (expert || (role === 'feed' && node.children.length <= 4)) {
+      if (expert || (role === 'feed' && node.children[1].tensor?.kind==='up')) {
         const up = screen(face, node.children[expert ? 0 : 1].box)
-        const down = screen(face, node.children.at(-1)!.box)
+        const down = screen(face, node.children.find(n=>n.tensor?.kind==='down')!.box)
         fibers(ctx, { x: up.x + up.w, y: down.y, w: down.x - up.x - up.w, h: down.h }, c, start, w / 6)
       }
     }

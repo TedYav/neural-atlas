@@ -3,7 +3,7 @@ import type { Experiment, Prediction } from './experiment.ts'
 import { el, html, text } from './hud.ts'
 import { icon } from './icons.ts'
 import { clamp, full, magnification, noise, short } from './math.ts'
-import { counts, helloWork } from './models.ts'
+import { activeSize, counts, helloWork } from './models.ts'
 import type { Lens } from './navigate.ts'
 import { examples } from './pocket.ts'
 import { describeScale, type Timeline } from './timeline.ts'
@@ -169,7 +169,7 @@ function memo(tl: Timeline) {
       )
     case 'cache':
       return (
-        title(e.mode === 'hello' ? 'Saved keys & values' : 'KV cache') +
+        title(m.kimi?.hybrid ? 'State & indexed memory' : e.mode === 'hello' ? 'Saved keys & values' : 'KV cache') +
         cacheDiagram(tl) +
         note(
           `${pass.context.length} token ${pass.context.length === 1 ? 'slot' : 'slots'} × ${m.layers * e.loops} ${e.loops > 1 ? 'visits' : 'layers'}${m.layers > 32 ? ' · grouped' : ''}`,
@@ -194,7 +194,7 @@ function memo(tl: Timeline) {
       }
       return (
         title(`${node.title} matrix`) +
-        large(`${full(node.tensor!.rows)} × ${full(m.width)}`) +
+        large(`${full(node.tensor!.rows)} × ${full(node.tensor!.cols-Number(node.tensor!.bias))}`) +
         note(`${full(node.count)} parameters${node.tensor!.bias ? ' including biases' : ''}`)
       )
     }
@@ -211,10 +211,13 @@ function memo(tl: Timeline) {
     case 'expert': {
       const c = counts(m)
       const selected = e.experts(e.block)
+      const active=activeSize(m)
+      const columns = m.experts>64 ? (m.experts===896 ? 32:24) : 8
+      const badge=m.kimi ? ` + ${m.kimi.shared} shared` : ' experts'
       return (
-        title(`Block ${e.block} · ${m.active} of ${m.experts} experts`) +
-        `<div class="expert-city">${Array.from({ length: m.experts }, (_, i) => `<b class="${selected.includes(i) ? 'on' : ''}">${i + 1}</b>`).join('')}</div>` +
-        note(`${short(c.active)} of ${short(c.total)} active · ${((100 * c.active) / c.total).toFixed(1)}%`)
+        title(`Block ${e.block} · ${m.active} of ${m.experts}${badge}`) +
+        `<div class="expert-city ${m.experts>64?'compact':''}" style="--columns:${columns}">${Array.from({ length: m.experts }, (_, i) => `<b class="${selected.includes(i) ? 'on' : ''}" title="Expert ${i+1}">${m.experts>64?'':i + 1}</b>`).join('')}</div>` +
+        note(`${short(active)} of ${short(c.total)} active · ${((100 * active) / c.total).toFixed(1)}%`)
       )
     }
     case 'loop':

@@ -180,7 +180,7 @@ export function compare(dialog: HTMLDialogElement, lens: Lens, state: Contents) 
       <div class="measure-aside">
         <div class="units"><span id="capacity"></span><small>parameters inside the ruler</small></div>
         <p id="countdown"></p>
-        <div id="disc-list">${choices.reverse().join('')}</div>
+        <div id="disc-list">${choices.join('')}</div>
       </div>
     </div>
     <div class="measure-controls">

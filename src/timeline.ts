@@ -83,14 +83,14 @@ function hello(e: Experiment): Beat[] {
     beat(
       34.2,
       'Pull back',
-      `This block’s attention alone has ${full(c.attention)} learned numbers. That was one of them.`,
+      `This block’s attention alone has ${full(c.blocks[e.block-1].attention)} learned numbers. That was one of them.`,
       'scale',
     ),
     m.experts > 1
       ? beat(
           38.3,
           'Choose a few experts',
-          `A router picks ${m.active} of ${m.experts} experts. The block adds their combined result to the signal.`,
+          `A router picks ${m.active} of ${m.experts} experts.${m.kimi ? ` Another ${m.kimi.shared===1?"expert always runs":"two experts always run"}.`:" The block adds their combined result to the signal."}`,
           'expert',
         )
       : beat(
@@ -114,13 +114,13 @@ function hello(e: Experiment): Beat[] {
     beat(
       52,
       'One more trip',
-      '“Hi” can look back at “hello” using saved keys and values. The next choice is “!”.',
+      m.kimi?.hybrid?'Some blocks carry a running memory, others look up “hello” in a cache. Our next choice is “!”.':'“Hi” can look back at “hello” using saved keys and values. The next choice is “!”.',
       'attention',
     ),
     beat(
       56.7,
       'Hi!',
-      `Two reply tokens. ${full(helloWork(m))} multiplications in the matrices alone. Every weight stayed put.`,
+      `Two reply tokens. ${full(helloWork(m))} multiplications in the ${m.kimi?"text projections":"matrices alone"}. Every weight stayed put.`,
       'reply',
     ),
   ]
@@ -160,7 +160,7 @@ function inference(e: Experiment) {
       : beat(
           7.2,
           'Route to experts',
-          `A router chooses ${m.active} of ${m.experts} experts at this block. They run in parallel and their answers are blended. The rest stay idle.`,
+          `A router chooses ${m.active} of ${m.experts} experts at this block.${m.kimi ? ` They work alongside ${m.kimi.shared} always-on expert${m.kimi.shared===1?"":"s"}.`:" The rest stay idle."} Their answers are blended.`,
           'expert',
         ),
     e.loops > 1
@@ -173,7 +173,7 @@ function inference(e: Experiment) {
       : beat(
           10,
           'Save keys and values',
-          'Each successive block keeps a pair of lists for later tokens to look back at. This temporary memory is the KV cache.',
+          m.kimi?.hybrid?'69 blocks update a running memory. The other 24 index saved keys and values to find relevant tokens.':'Each successive block keeps a pair of lists for later tokens to look back at. This temporary memory is the KV cache.',
           'cache',
         ),
     beat(

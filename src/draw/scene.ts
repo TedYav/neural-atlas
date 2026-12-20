@@ -152,9 +152,9 @@ export function targetAt(lens: Lens, pos: Point) {
     const b = node.box
     if (u < b.x || u > b.x + b.w || v < b.y || v > b.y + b.h) break
     const size = Math.min(b.w * p.width, b.h * p.height)
-    const tile = node.role === 'head' || node.role === 'expert' || node.role === 'kv'
+    const tile = node.role === 'head' || node.role === 'expert' || node.role==='shared' || node.role === 'kv'
     if (size < (node.role === 'weight' ? 5 : tile ? 6 : node.role === 'unit' ? 9 : 16)) break
-    if (target.role === 'expert' || target.role === 'head' || target.role === 'kv') {
+    if (target.role === 'expert' || target.role==='shared'||target.role === 'head' || target.role === 'kv') {
       if (target.box.w * p.width < 175) break
     }
     target = node

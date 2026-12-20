@@ -21,11 +21,13 @@ export function classify(r: Region) {
     case 'attention':
       return 'Attention'
     case 'feed':
-      return 'Feedforward'
+      return r.children.some(c=>c.role==='expert')?'MoE':'Feedforward'
     case 'head':
       return 'Head'
     case 'kv':
       return 'Pair'
+    case 'group': return r.address==='IN:IMG'?'Vision':r.address.includes('IMG')?'Block':'Parts'
+    case 'shared':return 'Shared'
     case 'expert':
       return 'Expert'
     case 'matrix':
@@ -53,11 +55,7 @@ export function scaleStops(m: Model, v: View, path: Path): Stop[] {
   const { layerZoom } = base
   const plate = projection(m, v, { ...origin, zoom: layerZoom })
   const stops: Stop[] = [{ label: 'Model', cam: origin }]
-  const hasPart = path.some((n) => n.role === 'head' || n.role === 'expert' || n.role === 'kv')
   for (const node of path) {
-    if (node.role === 'attention' || node.role === 'feed') {
-      if (hasPart || node.role === 'attention') continue
-    }
     const { w, h } = node.box
     const last = stops[stops.length - 1].cam.zoom
     const sx = plate.width * w
@@ -70,7 +68,8 @@ export function scaleStops(m: Model, v: View, path: Path): Stop[] {
       zoom *= Math.min(Math.min(v.w * 0.37, 210) / sx, height / sy)
       zoom = Math.max(last * 1.32, zoom)
     } else if (stops.length > 1) {
-      zoom *= fit
+      // Leave the header in frame while bringing the selected half forward.
+      zoom *= (node.role==='attention' || node.role==='feed') ? Math.min(1.68,1/w) : fit
       if (node.role === 'matrix' && w / h > 2.8) zoom *= 1.5
       // Gain and offset vectors span a very thin strip across a block.
       // At their own stops, frame enough rows to remain readable.
@@ -160,7 +159,11 @@ export class Lens {
   }
 
   plate(n: number) {
-    if (!this.plates.has(n)) this.plates.set(n, makePlate(this.model, n))
+    if (!this.plates.has(n)) {
+      // A long sideways trip need not retain every expert in every layer.
+      if (this.plates.size>=12) this.plates.delete(this.plates.keys().next().value!)
+      this.plates.set(n,makePlate(this.model,n))
+    }
     return this.plates.get(n)!
   }
   select(path: Path) {

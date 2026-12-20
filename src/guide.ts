@@ -1,11 +1,16 @@
 import { isEmbedding, isNorm, type Region, type TensorKind } from './atlas.ts'
 import { icon } from './icons.ts'
 import { full, short } from './math.ts'
-import { counts, helloWork, type Model } from './models.ts'
+import { activeSize, blockAt, counts, helloWork, routedAt, type Model } from './models.ts'
 import type { Lens } from './navigate.ts'
 import { signed } from './draw/details.ts'
 
 const matrixCopy: Record<TensorKind, string> = {
+  map: 'This learned projection changes the size or the mix of the features passing through it.',
+  vector: 'One learned number per channel or expert.',
+  table: 'A lookup table places image patches in the picture.',
+  memory: 'A short filter mixes four nearby positions in one channel.',
+  gain: 'These gains rescale individual features.',
   tokens: 'Each row gives one token its starting list of numbers.',
   positions: 'Add this row to a token to mark its place in the sentence.',
   query: 'A query is what this token looks for. Compare it with keys to decide where to pay attention.',
@@ -25,6 +30,7 @@ const matrixCopy: Record<TensorKind, string> = {
 export function explanation(m: Model, r: Region) {
   switch (r.role) {
     case 'input':
+      if(m.kimi?.hybrid) return 'Text uses the token table. For images a separate 27-block encoder turns patches into text-width features.'
       return m.positions
         ? 'Turn each piece of text into numbers, then add a signal for its position.'
         : 'Look up a list of numbers for each token. Position will enter later, in attention.'
@@ -33,26 +39,34 @@ export function explanation(m: Model, r: Region) {
         ? 'Normalize the result and reuse the embedding table to score every possible next token.'
         : 'Normalize the result and score every possible next token.'
     case 'layer':
+      if (blockAt(m,r.plate).a.method==='kda') return 'Kimi Delta Attention updates a running memory. '+(r.plate===1?'This first block is dense.':'Routed and shared experts then transform the signal.')
+      if (m.kimi && r.plate===1) return 'This first block is dense. The experts start in block 2.'
+      if (blockAt(m,r.plate).a.method==='dsa') return 'An index chooses up to 2,048 positions to look back at. Shared and routed experts then process the token.'
       return 'Hover or tap a head to see which tokens it draws on. The brighter the arc, the stronger the attention.'
     case 'attention':
       return 'Attention heads work in parallel. Each mixes information from the current token and earlier tokens.'
     case 'feed':
-      return m.experts > 1
+      if (m.kimi && routedAt(m,r.plate)) return `A router selects ${m.active} of ${m.experts} experts for this token. ${m.kimi.shared===1?'One shared expert always runs.':'Two shared experts always run.'}`
+      return routedAt(m,r.plate)
         ? `Only ${m.active} of these ${m.experts} experts process a given token. The router blends their answers.`
         : 'A small network inside the block transforms each token separately, then adds its update back.'
     case 'head':
+      if (blockAt(m,r.plate).a.method==='kda') return 'This head reads and updates its own memory, carrying context forward without keeping every past token.'
+      if(m.kimi)return 'This head builds its own query, key and value from compressed features shared across heads.'
       return m.heads !== m.kv
         ? `This head asks its own question. It shares a set of keys and values with ${m.heads / m.kv - 1} other heads.`
         : 'A query looks for matching keys. The better the match, the more of that token’s value passes through.'
     case 'kv':
       return `A group of ${m.heads / m.kv} heads shares these keys and values. Each head still has its own query.`
+    case 'shared':return 'This expert processes every token alongside the specialists selected by the router.'
+    case 'group': return r.address.startsWith('IN:IMG') ? 'The image encoder processes patches of a picture. It stays idle during text-only examples.' : 'These smaller projections and control values help the block mix and carry the signal.'
     case 'expert':
       return `One of ${m.experts} specialist networks. A router chooses ${m.active} for each token in this block.`
     case 'matrix':
       return matrixCopy[r.tensor!.kind]
     case 'unit': {
       const kind = r.tensor!.kind
-      if (isNorm(kind)) return 'One learned number for each feature in the token vector.'
+      if (kind==='vector' || isNorm(kind)) return 'One learned number for each feature in the token vector.'
       if (isEmbedding(kind))
         return 'One row of the lookup table. Zoom into the colored dots to read the stored numbers.'
       if (kind === 'logits')
@@ -72,25 +86,27 @@ export function modelInfo(m: Model) {
   const total = (n: number) => full(n)
   const rows = [
     ['Unique parameters', total(c.total)],
-    [m.positions ? 'Token & position tables' : 'Token table', total(c.embedding)],
-    [`${m.layers} blocks × ${total(c.layer)}`, total(c.layer * m.layers)],
+    [m.positions ? 'Token & position tables' : 'Token table', total(c.embedding-c.vision)],
+    ...(c.vision ? [['Vision encoder & bridge',total(c.vision)]]:[]),
+    [m.kimi ? `${m.layers} blocks · combined` : `${m.layers} blocks × ${total(c.blocks[0].total)}`, total(c.total-c.output-c.embedding)],
     [m.tied ? 'Final norm · shared output table' : 'Final norm & output table', total(c.output)],
     ['Numbers per token', total(m.width)],
-    ['Query heads / key-value heads', `${m.heads} / ${m.kv}`],
+    m.kimi ? ['Heads per block',total(m.heads)] : ['Query heads / key-value heads', `${m.heads} / ${m.kv}`],
+    ...(m.kimi?[['Always-on experts per sparse block',total(m.kimi.shared)],['Routed experts per sparse block',`${m.active} of ${m.experts}`]]:[]),
     ['Vocabulary', total(m.vocab)],
   ]
   return `<p class="eyebrow">${m.maker}${m.year ? ' · ' + m.year : ''}</p>
     <h2>${m.name}</h2><p>${m.description}</p>
     <dl class="facts">${rows.map(([key, val]) => `<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
     ${
-      m.experts > 1
+      m.kimi ? `<h3>About ${short(activeSize(m))} active per token</h3><p>Moonshot reports this rounded figure. Counting the entire token table and the selected and shared text paths gives ${short(c.active,2)}. Only the needed input row is read.${m.kimi.hybrid?' The image encoder stays idle for text.':''}</p>` : m.experts > 1
         ? `<h3>${short(c.active)} active per token</h3>
       <p>About ${((100 * c.active) / c.total).toFixed(1)}% of the model is active for a single token. A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. The input lookup uses only the requested rows.</p>`
         : ''
     }
     <h3>How much work goes into “Hi!”?</h3>
-    <p>For this one-token greeting and two-token reply, the illustrated architecture uses ${full(helloWork(m))} multiplications in its matrix operations. That counts the attention projections, scores and weighted values, feedforward layers, any router and selected experts, and the vocabulary scores.</p>
-    <p>We count one pass for “hello” and one for “Hi”, reusing earlier keys and values. This is an arithmetic count for the pictured layout. It excludes operations such as normalization, activations and sampling. A real chat may also include instructions, formatting and a longer history.</p>
+    ${m.kimi ? `<p>We count ${full(helloWork(m))} individual products in text projections, including the shared and selected experts. The estimate excludes vision, cache operations, token comparisons, convolutions and recurrent updates.</p>` : `<p>For this one-token greeting and two-token reply, the illustrated architecture uses ${full(helloWork(m))} multiplications in its matrix operations. That counts the attention projections, scores and weighted values, feedforward layers, any router and selected experts, and the vocabulary scores.</p>`}
+    <p>We count one pass for “hello” and one for “Hi”, reusing earlier context. This is an arithmetic count for the pictured layout. It excludes operations such as normalization, activations and sampling. A real chat may also include instructions, formatting and a longer history.</p>
     <h3>Reading this map</h3>
     <p>${
       m.data === 'live'
@@ -137,8 +153,8 @@ export function readout(lens: Lens, { signal = 0, value, output }: import('./exp
   const scalar = `<strong class="value ${value < 0 ? 'minus' : ''}">${signed(value, 6)}</strong>`
   let text: string
   if (bias) text = `<span>Add this bias after summing the products.</span>${scalar}`
-  else if (isEmbedding(t.kind) || isNorm(t.kind)) {
-    text = `<span>${isNorm(t.kind) ? 'Normalization parameter' : 'Embedding entry'}</span>${scalar}`
+  else if (isEmbedding(t.kind) || isNorm(t.kind) || t.kind==='vector') {
+    text = `<span>${isNorm(t.kind) ? 'Normalization parameter' : t.kind==='vector'?'Control value':'Embedding entry'}</span>${scalar}`
   } else {
     text = `<span class="term"><small>Input</small>${signed(signal, 4)}</span><span>×</span>
       <span class="term"><small>Weight</small>${scalar}</span><span>=</span><span class="term"><small>Contribution</small>${signed(signal * value, 6)}</span>`

@@ -23,10 +23,10 @@ test.afterEach(async ({ page }) => {
   expect(errors.get(page)).toEqual([])
 })
 
-async function choose(page: Page, i: number) {
+async function choose(page: Page, id: string) {
   await page.locator('#model').click()
-  await page.locator(`button[data-model="${i}"]`).click()
-  await expect(page.locator('#model-name')).toHaveText(models[i].name)
+  await page.locator(`button[data-model="${id}"]`).click()
+  await expect(page.locator('#model-name')).toHaveText(models.find(m=>m.id===id)!.name)
 }
 async function seek(page: Page, time: number) {
   await page.locator('#seek').evaluate((slider: HTMLInputElement, v) => {
@@ -49,13 +49,13 @@ async function fits(page: Page, selector: string) {
   expect(bounds!.y + bounds!.height, selector).toBeLessThanOrEqual(v.height + 0.5)
 }
 
-test('one offline page, five architectures, stable addresses and a round trip through every scale', async ({
+test('one offline page, all architectures, stable addresses and a round trip through every scale', async ({
   page,
 }) => {
-  for (const [i] of models.entries()) {
-    await choose(page, i)
+  for (const model of models) {
+    await choose(page, model.id)
     const stops = page.locator('#levels button')
-    for (let j = 1; j <= 5; j++) {
+    for (let j = 1; j < await stops.count(); j++) {
       await stops.nth(j).click()
       await expect(stops.nth(j)).toHaveAttribute('aria-current', 'step')
       await expect(page.locator('#in-frame')).toHaveText(/^[1-9][0-9,]* parameter/)
@@ -112,7 +112,7 @@ test('hello timeline can pause, scrub and return to exploration', async ({ page 
 })
 
 test('sparse routes change and the tiny model reuses layers and trains', async ({ page }) => {
-  await choose(page, 1)
+  await choose(page, 'mixtral')
   await page.locator('button[data-mode="inference"]').click()
   await page.locator('#play-toggle').click()
   await seek(page, 9)
@@ -120,7 +120,7 @@ test('sparse routes change and the tiny model reuses layers and trains', async (
   await seek(page, 18)
   await expect(page.locator('.cache-grid .saved').first()).toBeVisible()
   await page.locator('#run-model').click()
-  await page.locator('[data-model="4"]').click()
+  await page.locator('[data-model="pocket"]').click()
   await page.locator('#loops').selectOption('2')
   await expect(page.locator('.loop-controls')).toContainText('6 visits')
   await page.locator('#loops').selectOption('0')
@@ -234,7 +234,7 @@ test('drag across the scale ruler, inspect an exact weight and pull back', async
   const point = (p: number) => page.mouse.move(rect.x + p * rect.width, rect.y + 13, { steps: 5 })
   await point(0)
   await page.mouse.down()
-  await point(0.57)
+  await point(0.665)
   await expect(page.locator('#levels [aria-current=step]')).toHaveText('Matrix')
   await point(1)
   await page.mouse.up()
@@ -265,7 +265,7 @@ test('resampling starts at the distribution and replays the same sampled reply',
 
 test('model and display menus can be used entirely by keyboard', async ({ page }) => {
   await page.locator('#model').press('Enter')
-  await expect(page.locator('[data-model="0"]')).toBeFocused()
+  await expect(page.locator('[data-model="gpt2"]')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page.locator('#model-name')).toHaveText('Mixtral 8×7B')
@@ -282,7 +282,7 @@ test('model and display menus can be used entirely by keyboard', async ({ page }
 test('changing overview style preserves the same parameter and supports the largest sparse layout', async ({
   page,
 }) => {
-  await choose(page, 3)
+  await choose(page, 'giant')
   await page.locator('#levels button').last().click()
   const before = await page.locator('.address').last().innerText()
   await page.locator('#display').click()
@@ -300,7 +300,7 @@ test('changing overview style preserves the same parameter and supports the larg
   await expect(page.locator('.expert-city .on')).toHaveCount(2)
 })
 
-test('the common scale can move between all six stops, pause, scrub and return', async ({ page }) => {
+test('the common scale can move between all stops, pause, scrub and return', async ({ page }) => {
   await page.locator('#size-info').click()
   await expect(page.locator('#capacity')).toHaveText('9,954,672,001,024')
   for (const [i, expected] of [
@@ -309,6 +309,8 @@ test('the common scale can move between all six stops, pause, scrub and return',
     '124,439,808',
     '46,702,792,704',
     '405,853,388,800',
+    '1,026,408,232,448',
+    '2,780,110,363,392',
     '9,954,672,001,024',
   ].entries()) {
     await page.locator(`[data-disc="${i}"]`).click()
@@ -333,7 +335,7 @@ test('the common scale can move between all six stops, pause, scrub and return',
 
 test('compact phones leave room for closing the experiment and for the selected weight', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
-  await choose(page, 4)
+  await choose(page, 'pocket')
   await page.locator('#demo-weight').click()
   const collision = await page.locator('#modal').evaluate((dialog) => {
     const close = dialog.querySelector('button.close')!.getBoundingClientRect()
@@ -349,7 +351,7 @@ test('compact phones leave room for closing the experiment and for the selected 
   await page.locator('#modal .close').click()
   await page.keyboard.press('0')
   await page.setViewportSize({ width: 802, height: 293 })
-  await choose(page, 3)
+  await choose(page, 'giant')
   await page.locator('#levels button').last().click()
   await frame(page)
   const card = (await page.locator('.equation-card').boundingBox())!

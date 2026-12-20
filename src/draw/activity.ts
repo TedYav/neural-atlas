@@ -1,4 +1,5 @@
 import { center, clamp, lerp, noise, smooth, type Point } from '../math.ts'
+import { routedAt } from '../models.ts'
 import type { Lens } from '../navigate.ts'
 import type { Projection } from '../view.ts'
 import { ink, rgb, tint, type RGB } from './color.ts'
@@ -81,6 +82,7 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
   const { model: m } = lens
   const c = s.reverse ? pink : mint
   for (let i = Math.max(1, p.first); i <= Math.min(p.last, m.layers); i++) {
+    if(!routedAt(m,i)) continue
     const f = p.plate(i)
     const x = f.x + f.w * 0.55
     const w = f.w * 0.72
@@ -93,7 +95,12 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
     ctx.transform(1, f.skew / f.w, 0, 1, 0, 0)
     ctx.fillStyle = 'rgba(3,7,20,.68)'
     ctx.fillRect(-w * 0.56, 0, w * 1.12, pitch * slots)
-    for (let j = 0; j < slots; j++) {
+    // When an expert would be smaller than a pixel, draw the live
+    // choices over the dark bank instead of 896 nearly invisible outlines.
+    const chosen=state.routes?.(i)
+    const sparse = slots>64 && chosen
+    for (let entry=0;entry<(sparse ? chosen.length:slots);entry++) {
+      const j=sparse ? chosen[entry] : entry
       const selected = state.route!(i, j)
       const h = pitch * 0.86
       const y = j * pitch + pitch / 2
@@ -261,7 +268,7 @@ export function contribution(ctx: Pen, lens: Lens, state: Contents, sec: number,
   if (a.x < -size || a.x > view.w + size || a.y < -size || a.y > view.h + size) return
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
-  if (size < 53 && !['positions', 'tokens', 'final', 'norm1', 'norm2'].includes(t.kind)) {
+  if (size < 53 && !['positions', 'tokens', 'final', 'norm1', 'norm2','vector','gain','table'].includes(t.kind)) {
     const path = state.highlight?.role === 'weight' ? lens.pathUnder(a, p) : lens.path
     const unit = path.at(-2)!
     const r = unit.box

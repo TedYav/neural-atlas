@@ -2,8 +2,8 @@ import { type Region, isNorm } from './atlas.ts'
 import { dataName, explanation, readout } from './guide.ts'
 import { icon } from './icons.ts'
 import { overviewLabels } from './labels.ts'
-import { clamp, full, magnification, short, smooth } from './math.ts'
-import { counts, models, type Model } from './models.ts'
+import { amount, clamp, full, magnification, short, smooth } from './math.ts'
+import { activeSize, counts, models, type Model } from './models.ts'
 import type { Lens, Stop } from './navigate.ts'
 import { signed, type Contents } from './draw/details.ts'
 import { countInView } from './scope.ts'
@@ -24,11 +24,11 @@ export function modelMenu(current: Model) {
     'model-list',
     `<h2>Choose a model</h2>` +
       models
-        .map((m, i) => {
+        .map((m) => {
           const c = counts(m)
-          return `<button data-model="${i}" aria-pressed="${current === m}"><span><b>${m.name}</b>
+          return `<button data-model="${m.id}" aria-pressed="${current === m}"><span><b>${m.name}</b>
       <small>${m.maker} · ${m.layers} layers · ${m.experts > 1 ? `${m.active} of ${m.experts} experts` : 'Dense'}</small></span>
-      <span class="model-count">${c.total < 10000 ? full(c.total) : short(c.total)}</span>${current === m ? icon('check') : ''}</button>`
+      <span class="model-count">${c.total < 10000 ? full(c.total) : amount(c.total)}</span>${current === m ? icon('check') : ''}</button>`
         })
         .join('') +
       `<button id="compare">${icon('focus')} Compare model sizes</button>`,
@@ -44,7 +44,7 @@ export function displayMenu({ skin, labels, constellation }: Contents, moving: b
      <button data-layout="sheets" aria-pressed="${!constellation}">Crystal sheets</button>
      <button data-layout="stars" aria-pressed="${constellation}">Constellation</button>
    </div>
-   <p class="layout-note">${constellation ? 'A sample of paths through each block. Each cluster in a sparse block represents one expert.' : 'One sheet per stage. Zoom in to see how each one works.'}</p>
+   <p class="layout-note">${constellation ? 'A sample of paths through each block. Nearby experts form clusters in large models.' : 'One sheet per stage. Zoom in to see how each one works.'}</p>
    <button id="labels" role="switch" aria-checked="${labels}">Labels <span></span></button>
    <button id="movement" role="switch" aria-checked="${moving}">Ambient motion <span></span></button>
    <button id="ambient">${icon('screen')}Presentation mode ${icon('next')}</button>`,
@@ -79,10 +79,10 @@ export class Hud {
   constructor(m: Model) {
     text('model-name', m.name)
     const c = counts(m)
-    const count = m.experts > 1 ? `<b>${short(c.active)}</b> active` : `<b>${m.heads}</b> heads per layer`
+    const count = m.experts > 1 ? `<b>${short(activeSize(m))}</b> active` : `<b>${m.heads}</b> heads per layer`
     html(
       'stats',
-      `<span><button id="size-info" data-tip="Compare model sizes · C"><b>${c.total < 10000 ? full(c.total) : short(c.total)}</b> parameters</button></span><span><b>${m.layers}</b> layers</span><span>${count}</span>`,
+      `<span><button id="size-info" data-tip="Compare model sizes · C"><b>${c.total < 10000 ? full(c.total) : amount(c.total)}</b> parameters</button></span><span><b>${m.layers}</b> layers</span><span>${count}</span>`,
     )
     el('model').setAttribute('aria-label', `Choose model, currently ${m.name}`)
     el('identity').classList.toggle('imagined', m.data === 'hypothetical')

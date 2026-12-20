@@ -1,5 +1,6 @@
 import { clamp, distanceToRect, noise, sub, type Rect } from './math.ts'
-import { plateStart, type Model } from './models.ts'
+import { finalRouting, visionInput, visionOutput, visionBlock, visionLayers, type Component } from './kimi.ts'
+import { blockAt, plateStart, type Model } from './models.ts'
 
 export type TensorKind =
   | 'tokens'
@@ -16,6 +17,7 @@ export type TensorKind =
   | 'up'
   | 'down'
   | 'logits'
+  | Component['kind']
 export type Role =
   | 'layer'
   | 'input'
@@ -25,6 +27,8 @@ export type Role =
   | 'head'
   | 'kv'
   | 'expert'
+  | 'shared'
+  | 'group'
   | 'matrix'
   | 'unit'
   | 'weight'
@@ -41,6 +45,7 @@ export interface Tensor {
 
 export interface Region {
   role: Role
+  address: string
   title: string
   plate: number
   /** Sibling number, zero based. */
@@ -70,9 +75,10 @@ const titles: Record<TensorKind, string> = {
   up: 'Expand',
   down: 'Contract',
   logits: 'Language model head',
+  map: 'Projection', memory: 'Local memory', gain: 'Gain', vector: 'Vector', table: 'Table',
 }
-export const isNorm = (kind: TensorKind) => ['norm1', 'norm2', 'final'].includes(kind)
-export const isEmbedding = (kind: TensorKind) => kind === 'tokens' || kind === 'positions'
+export const isNorm = (kind: TensorKind) => ['norm1', 'norm2', 'final', 'gain'].includes(kind)
+export const isEmbedding = (kind: TensorKind) => kind === 'tokens' || kind === 'positions' || kind === 'table'
 
 /** A ragged final row can leave a large dead end in a deep zoom. Distribute
  * the remainder evenly instead. The analytic inverse also works for prime sizes. */
@@ -121,133 +127,149 @@ function pad(r: Rect, x: number, y = x) {
   return sub(r, x, y, 1 - 2 * x, 1 - 2 * y)
 }
 
+const codes:Partial<Record<TensorKind,string>> = {
+  tokens:'T',positions:'P',query:'Q',key:'K',value:'V',mix:'O',route:'R',up:'E',down:'C',gate:'G',
+  norm1:'N1',norm2:'N2',final:'N',logits:'L',
+}
+const serial=(i:number,n:number)=>String(i+1).padStart(Math.max(2,String(n).length),'0')
+const join=(base:string,part:string)=>base ? base+':'+part : part
+
 /** Coordinates are normalized within a single sheet. Storage order is an atlas
- * convention; all input weights to one output unit are contiguous. */
+ * convention; all input weights to one output unit are contiguous. The layer
+ * address scopes the two halves directly, so expert 4 in block 47 is 47:04. */
 export function makePlate(m: Model, plate: number): Region {
   let next = plateStart(m, plate)
   const d = m.width
-  const headWidth = d / m.heads
-  const group = (role: Role, title: string, box: Rect, children: () => Region[], index = 0): Region => {
-    const start = next
-    const kids = children()
-    return { role, title, index, plate, box, start, count: next - start, children: kids }
+  let prefix=''
+  function group(role:Role,title:string,box:Rect,code:string,children:()=>Region[],index=0):Region {
+    const start=next
+    const base=prefix
+    const address=join(base,code)
+    if(role!=='feed' && role!=='attention')prefix=address
+    const kids=children()
+    prefix=base
+    return {role,title,index,plate,box,start,count:next-start,children:kids,address}
   }
-  function tensor(kind: TensorKind, box: Rect, rows: number, inputs: number, bias = false): Region {
-    const shared = kind === 'logits' && m.tied
-    const cols = inputs + Number(bias)
+  function tensor(kind:TensorKind,box:Rect,rows:number,inputs:number,bias=false,title=titles[kind],code=codes[kind]):Region {
+    const shared = kind==='logits' && m.tied
+    const cols = inputs+Number(bias)
     const start = shared ? 0 : next
-    const count = rows * cols
-    if (!shared) next += count
-    return {
-      role: 'matrix',
-      title: titles[kind],
-      index: 0,
-      plate,
-      box,
-      start,
-      count,
-      children: [],
-      tensor: { kind, rows, cols, bias, shared, start },
-    }
+    const count = rows*cols
+    if(!shared)next+=count
+    if(!code)throw new Error('Missing address segment for '+title)
+    return {role:'matrix',title,index:0,plate,box,start,count,children:[],address:join(prefix,code),
+      tensor:{kind,rows,cols,bias,shared,start}}
   }
-  const norm = (kind: TensorKind, box: Rect) => tensor(kind, box, m.affine ? 2 : 1, d)
-  if (!plate) {
-    return group('input', 'Embedding', sheet, () => [
-      tensor('tokens', sub(sheet, 0.04, 0.125, m.positions ? 0.63 : 0.92, 0.78), m.vocab, d),
-      ...(m.positions ? [tensor('positions', sub(sheet, 0.705, 0.125, 0.255, 0.78), m.positions, d)] : []),
+  const norm=(kind:TensorKind,box:Rect)=>tensor(kind,box,m.affine?2:1,d)
+  function parts(items:Component[],box:Rect,rows:number) {
+    const g={box,count:items.length,rows}
+    return items.map((item,i)=>tensor(item.kind,pad(cell(g,i),.022,.045),item.rows,item.cols,false,item.name,item.code))
+  }
+  function bank(name:string,code:string,box:Rect,items:Component[],rows:number) {
+    return group('group',name,box,code,()=>parts(items,sub(box,.025,.265,.95,.685),rows))
+  }
+  function vision(box:Rect):Region {
+    return group('group','Vision + bridge',box,'IMG',()=>{
+      const patches=parts(visionInput,sub(box,.025,.12,.95,.105),1)
+      const grid={box:sub(box,.025,.25,.95,.545),count:visionLayers,rows:5}
+      const blocks=Array.from({length:visionLayers},(_,i)=>{
+        const r=pad(cell(grid,i),.036,.06)
+        return bank('Image block '+number(i),number(i),r,visionBlock,2)
+      })
+      return [...patches,...blocks,...parts(visionOutput,sub(box,.025,.82,.95,.14),1)]
+    })
+  }
+  if (plate===0) {
+    const hasVision=m.kimi?.hybrid
+    return group('input',hasVision?'Text & image input':'Embedding',sheet,'IN',()=>[
+      tensor('tokens',sub(sheet,.04,.125,hasVision?.42:m.positions?.63:.92,.78),m.vocab,d),
+      ...(m.positions ? [tensor('positions', sub(sheet,.705,.125,.255,.78),m.positions,d)]:[]),
+      ...(hasVision?[vision(sub(sheet,.49,.125,.47,.78))]:[]),
     ])
   }
-  if (plate === m.layers + 1) {
-    return group('output', 'Output layer', sheet, () => [
-      norm('final', sub(sheet, 0.04, 0.125, 0.92, 0.1)),
-      tensor('logits', sub(sheet, 0.04, 0.29, 0.92, 0.62), m.vocab, d),
+  if (plate===m.layers+1) {
+    const res=finalRouting(m)
+    return group('output','Output layer',sheet,'OUT',()=>[
+      norm('final',sub(sheet,.04,.125,res.length?.38:.92,.1)),
+      ...(res.length?parts(res,sub(sheet,.44,.12,.527,.11),1):[]),
+      tensor('logits',sub(sheet,.04,.29,.92,.62),m.vocab,d),
     ])
   }
-  const sameHeads = m.kv === m.heads
-  function attention(box: Rect) {
-    const heads = packing(sub(box, 0.025, 0.418, 0.95, sameHeads ? 0.435 : 0.296), m.heads, 1.37)
-    heads.rows = m.heads === 3 ? 1 : m.heads === 12 ? 3 : m.heads === 32 ? 4 : 8
-    const shared = packing(sub(box, 0.025, 0.719, 0.95, 0.134), m.kv, 1)
-    shared.rows = 1
-    return group('attention', 'Self-attention', box, () => {
-      const kids = [norm('norm1', sub(box, 0.037, 0.108, 0.926, 0.061))]
-      for (let i = 0; i < m.heads; i++) {
-        const b = pad(cell(heads, i), 0.055, 0.068)
-        kids.push(
-          group(
-            'head',
-            `Head ${number(i)}`,
-            b,
-            () => {
-              const q = tensor(
-                'query',
-                sub(b, 0.05, 0.24, sameHeads ? 0.28 : 0.9, 0.69),
-                headWidth,
-                d,
-                m.affine,
-              )
-              if (!sameHeads) return [q]
-              return [
-                q,
-                tensor('key', sub(b, 0.36, 0.24, 0.28, 0.69), headWidth, d, m.affine),
-                tensor('value', sub(b, 0.67, 0.24, 0.28, 0.69), headWidth, d, m.affine),
-              ]
-            },
-            i,
-          ),
-        )
+  const layout = blockAt(m, plate)
+  const {a}=layout
+  const grouped=m.kv!==m.heads
+  function attention(box:Rect) {
+    const heads=packing(sub(box,.025,.418,.95,grouped||a.extras.length?.296:.435),m.heads,1.37)
+    heads.rows=m.heads===3?1:m.heads===12?3:m.heads===32?4:8
+    const pairs={box:sub(box,.025,.719,.95,.134),count:m.kv,rows:1}
+    return group('attention',a.type,box,'A',()=>{
+      const kids=[norm('norm1',sub(box,.037,.108,.926,.061))]
+      for(let i=0;i<m.heads;i++){
+        const b=pad(cell(heads,i),.055,.068)
+        const id=serial(i,m.heads)
+        kids.push(group('head','Head '+id,b,'H'+id,()=>{
+          const q=tensor('query',sub(b,.05,.24,grouped?.9:.28,.69),a.qRows,a.qCols,m.affine)
+          if(grouped)return [q]
+          return [q,tensor('key',sub(b,.36,.24,.28,.69),a.kRows,a.kvCols,m.affine),
+            tensor('value',sub(b,.67,.24,.28,.69),a.vRows,a.kvCols,m.affine)]
+        },i))
       }
-      if (!sameHeads) {
-        for (let i = 0; i < m.kv; i++) {
-          const b = pad(cell(shared, i), 0.055, 0.068)
-          kids.push(
-            group(
-              'kv',
-              `Shared pair ${number(i)}`,
-              b,
-              () => [
-                tensor('key', sub(b, 0.05, 0.24, 0.42, 0.69), headWidth, d),
-                tensor('value', sub(b, 0.53, 0.24, 0.42, 0.69), headWidth, d),
-              ],
-              i,
-            ),
-          )
+      if(grouped){
+        for(let i=0;i<m.kv;i++){
+          const b=pad(cell(pairs,i),.055,.068)
+          kids.push(group('kv','Shared pair '+number(i),b,'KV'+number(i),()=>[
+            tensor('key',sub(b,.05,.24,.42,.69),a.kRows,a.kvCols),
+            tensor('value',sub(b,.53,.24,.42,.69),a.vRows,a.kvCols),
+          ],i))
         }
       }
-      kids.push(tensor('mix', sub(box, 0.037, 0.876, 0.926, 0.09), d, d, m.affine))
+      if (a.extras.length) kids.push(bank(
+        a.method==='kda'?'Gates & memory':a.method==='dsa'?'Compression & sparse index':'Latent projections',
+        'AX',sub(box,.037,.732,.926,.12),a.extras,a.extras.length>6?2:1))
+      kids.push(tensor('mix',sub(box,.037,.876,.926,.09),d,m.heads*a.vRows,m.affine))
       return kids
     })
   }
-  function feedforward(b: Rect) {
-    const up = sub(b, 0, 0, 0.45, m.affine ? 1 : 0.475)
-    const down = sub(b, 0.55, 0, 0.45, 1)
+  function feedforward(b:Rect,input:number) {
+    const {hidden}=layout
     return [
-      tensor('up', up, m.hidden, d, m.affine),
-      ...(m.affine ? [] : [tensor('gate', sub(b, 0, 0.525, 0.45, 0.475), m.hidden, d)]),
-      tensor('down', down, d, m.hidden, m.affine),
+      tensor('up',sub(b,0,0,.45,m.affine?1:.475),hidden,input,m.affine),
+      ...(m.affine?[]:[tensor('gate',sub(b,0,.525,.45,.475),hidden,input)]),
+      tensor('down',sub(b,.55,0,.45,1),input,hidden,m.affine),
     ]
   }
-  function feed(box: Rect) {
-    return group('feed', m.experts === 1 ? 'Feedforward' : 'Mixture of experts', box, () => {
-      const kids = [norm('norm2', sub(box, 0.037, 0.108, 0.926, 0.061))]
-      if (m.experts === 1) {
-        return kids.concat(feedforward(sub(box, 0.037, 0.43, 0.926, 0.532)))
+  function feed(box:Rect) {
+    const {routed,feedExtras,shared}=layout
+    return group('feed',routed?'Mixture of experts':'Feedforward',box,'F',()=>{
+      const kids=[norm('norm2',sub(box,.037,.108,.926,.061))]
+      if(!routed) {
+        kids.push(...feedforward(sub(box,.037,.43,.926,feedExtras.length?.396:.532),d))
+        if(feedExtras.length)kids.push(...parts(feedExtras,sub(box,.025,.85,.95,.12),1))
+        return kids
       }
-      kids.push(tensor('route', sub(box, 0.037, 0.235, 0.926, 0.103), m.experts, d))
-      const g = packing(sub(box, 0.025, 0.38, 0.95, 0.6), m.experts, 1.5)
-      g.rows = m.experts === 8 ? 2 : 8
-      for (let i = 0; i < m.experts; i++) {
-        const b = pad(cell(g, i), 0.055, 0.068)
-        kids.push(
-          group('expert', `Expert ${number(i)}`, b, () => feedforward(sub(b, 0.045, 0.245, 0.91, 0.675)), i),
-        )
+      const extras=feedExtras.length>0
+      kids.push(tensor('route',sub(box,.037,extras?.196:.235,extras?.392:.926,.103),m.experts,d))
+      if(extras) kids.push(bank(m.kimi?.hybrid?'Latent projections':'Router offset','FX',sub(box,.45,.196,.513,.103),feedExtras,1))
+      for(let i=0;i<shared;i++){
+        const b=pad(sub(box,.024+i*.952/shared,.316,.952/shared,.173),.018,.04)
+        kids.push(group('shared','Shared expert '+number(i),b,'S'+number(i),
+          ()=>feedforward(sub(b,.045,.245,.91,.675),d),i))
+      }
+      const grid={box:sub(box,.025,shared?.504:.38,.95,shared?.476:.6),count:m.experts,
+        rows:m.experts===896?28:m.experts===384?16:m.experts===8?2:8}
+      for(let i=0;i<m.experts;i++){
+        const b=pad(cell(grid,i),.055,.068)
+        const id=serial(i,m.experts)
+        kids.push(group('expert','Expert '+id,b,id,
+          ()=>feedforward(sub(b,.045,.245,.91,.675),layout.input),i))
       }
       return kids
     })
   }
-  return group('layer', `Block ${number(plate - 1)}`, sheet, () => [
-    attention(sub(sheet, 0.025, 0.11, 0.445, 0.765)),
-    feed(sub(sheet, 0.53, 0.11, 0.445, 0.765)),
+  const id=serial(plate-1,m.layers)
+  return group('layer','Block '+id,sheet,id,()=>[
+    attention(sub(sheet,.025,.122,.445,.753)),
+    feed(sub(sheet,.53,.122,.445,.753)),
   ])
 }
 
@@ -272,13 +294,14 @@ export function virtualChild(parent: Region, index: number, box: Rect): Region {
     ? bias
       ? 'Bias'
       : 'Weight'
-    : isNorm(kind)
+    : kind==='vector' ? 'Vector' : isNorm(kind)
       ? index
         ? 'Offset'
         : 'Gain'
       : `${isEmbedding(kind) || kind === 'logits' ? 'Row' : 'Neuron'} ${index + 1}`
   return {
     title,
+    address:join(parent.address,weight && bias?'b':String(index+1)),
     role: weight ? 'weight' : 'unit',
     tensor,
     box,
@@ -325,9 +348,12 @@ export function into(r: Region, row?: number, column?: number): Path {
   while (r.children.length) {
     const kids = r.children
     if (r.role === 'layer') r = kids[0]
-    else if (r.role === 'attention') r = kids[Math.floor((kids.length - 1) * 0.38) + 1]
-    else if (r.role === 'feed') r = kids[kids.length > 4 ? 2 : 1]
-    else if (r.role === 'output') r = kids[1]
+    else if (r.role === 'attention') {
+      const heads=kids.filter(n=>n.role==='head')
+      r=heads[Math.floor(heads.length*.38)]
+    }
+    else if (r.role === 'feed') r = kids.find(k=>k.role==='expert') ?? kids[1]
+    else if (r.role === 'output') r = kids.at(-1)!
     else r = kids[0]
     path.push(r)
   }
