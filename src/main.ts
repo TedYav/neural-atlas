@@ -24,7 +24,7 @@ import { gpt, models, pocket, type Model } from './models.ts'
 import { showParts } from './parts.ts'
 import { aim, appearanceOf, placeHash } from './location.ts'
 import { Lens, interpolate, panCamera } from './navigate.ts'
-import { Orbit, orbitView } from './orbit.ts'
+import { Orbit, orbitView, faceOn, orbitLimit } from './orbit.ts'
 
 addIcons()
 const stage = el('stage')
@@ -88,7 +88,7 @@ function frame(now: number) {
   if (lens.tick(now)) dirty = true
   const flight = !!lens.flight && lens.flight.pause === undefined
   const dt = last ? clamp((now - last) / 1000, 0, 0.5) : 0
-  const turning = orbit.moving && (!orbit.spinning || (lens.cam.zoom <= 1.12 && !menu && !modal.open))
+  const turning = orbit.moving && (!orbit.spinning || (lens.cam.zoom <= orbitLimit && !menu && !modal.open))
   const animate = !!timeline?.playing || (cinema && !timeline) || flight || gestures.active || turning
   if (dirty || overlayDirty || quick || animate || dt >= 0.03) {
     last = now
@@ -96,7 +96,8 @@ function frame(now: number) {
     let tracking = false
     if (timeline) {
       const { e } = timeline
-      const token = e.token
+      const token = state.token
+      const visit = e.visit
       const update = e.update
       if (!modal.open && !menu) {
         const wasPlaying = timeline.playing
@@ -105,7 +106,7 @@ function frame(now: number) {
         // once, no matter how many times the presentation loops.
         if (wasPlaying && cinema && timeline.done) timeline.toggle()
       }
-      if (e.token !== token || e.update !== update) dirty = true
+      if (e.token !== token || e.visit !== visit || e.update !== update) dirty = true
       state.token = e.token
       if (timeline.follow) {
         const c = timeline.camera(lens)
@@ -256,7 +257,7 @@ function hover(pos?: Point) {
 }
 
 function canRotate() {
-  return orbit.enabled && lens.cam.zoom <= 1.12 && !cinema
+  return orbit.enabled && lens.cam.zoom <= orbitLimit && !cinema
 }
 
 function updateOrbit() {
@@ -277,7 +278,7 @@ function toggleOrbit() {
     return
   }
   if (!orbit.enabled) orbit.set(true, performance.now(), reduced.matches)
-  if (lens.cam.zoom > 1.12 || lens.flight) go(0)
+  if (lens.cam.zoom > orbitLimit || lens.flight) go(0)
   else {
     hover()
     redraw()
@@ -407,7 +408,7 @@ const gestures = new Gestures(canvas, {
   },
   zoom: (factor, at) => {
     const pose = state.orbit
-    if (pose && factor > 1 && lens.cam.zoom < 2.5) {
+    if (pose && factor > 1 && lens.cam.zoom < faceOn) {
       orbit.stop()
       const current = orbitView(lens, pose)
       if (anchor) {

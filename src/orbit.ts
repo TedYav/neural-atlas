@@ -27,7 +27,9 @@ export function rotation({ yaw, pitch }: Angles) {
   }
 }
 
-export const alignment = (zoom: number) => smooth(1.12, 2.5, zoom)
+export const orbitLimit = 1.12
+export const faceOn = 2.5
+const alignment = (zoom: number) => smooth(orbitLimit, faceOn, zoom)
 
 /** Orthographic orbit. The overview rotates in a common coordinate system.
  * Fit the outer envelope once at whole-model scale so zoom and pan remain

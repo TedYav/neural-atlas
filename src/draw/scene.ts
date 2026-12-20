@@ -2,7 +2,7 @@ import { beacon, contribution, wave, type Signal } from './activity.ts'
 import type { Region } from '../atlas.ts'
 import { clamp, noise, smooth, type Point } from '../math.ts'
 import { plateLimit, type Lens } from '../navigate.ts'
-import { orbitView, pickSheet } from '../orbit.ts'
+import { faceOn, orbitView, pickSheet } from '../orbit.ts'
 import { FACE, type Projection, type View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
 import { constellation, sparks } from './constellation.ts'
@@ -13,19 +13,22 @@ import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
 import { glow, light, surface, type Pen } from './pens.ts'
 
-export function detailOpacity(lens: Lens) {
+export function detailOpacity(lens: Lens, orbiting = false) {
   const p = lens.p
   const atHome = p.width / lens.cam.zoom
   // Wait until all visible interiors fit in the sheet cache. Otherwise a
   // wide screen could evict every expert bank before the very next frame.
   const fitCache = (lens.view.w * FACE) / (plateLimit - 2)
-  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * 0.2), fitCache)
+  // The smallest models can fit several complete layers on screen even
+  // before the orbit finishes. Never draw a flat interior over a tilted face.
+  const start = Math.max((orbiting ? faceOn : 1.2) * atHome, Math.min(100, lens.view.w * 0.2), fitCache)
   const end = Math.min(p.layerZoom * atHome, Math.max(start * 1.8, Math.min(385, lens.view.w * 0.53)))
   return smooth(start, end, p.width)
 }
 
 export class Scene {
   private view?: Projection
+  private model?: Lens['model']
   private wiring?: Wiring
   private crystals = new Crystals()
   private paths: ReturnType<typeof constellation> = []
@@ -58,7 +61,7 @@ export class Scene {
 
   anchor(lens: Lens, state: Contents, pos: Point) {
     const p = this.view
-    if (!p || detailOpacity(lens) > 0.45) return
+    if (!p || this.model !== lens.model || detailOpacity(lens, !!state.orbit) > 0.45) return
     if (state.layout === 'starfield') {
       const q = pickStar(this.bands, pos, p.mobile ? 23 : 15)
       if (q) return q.anchor ?? { index: clamp(q.stage, 0, lens.model.layers + 1), u: 0.5, v: 0.5 }
@@ -69,15 +72,16 @@ export class Scene {
   target(lens: Lens, state: Contents, pos: Point) {
     const hit = this.anchor(lens, state, pos)
     if (hit) return lens.plate(hit.index)
-    if (this.view?.rotated && detailOpacity(lens) < 0.45) return
+    if (this.view?.rotated && detailOpacity(lens, !!state.orbit) < 0.45) return
     return targetAt(lens, pos)
   }
 
   draw(lens: Lens, state: Contents, quick: boolean) {
     const { model: m, view: v } = lens
     const p = orbitView(lens, state.orbit)
+    this.model = m
     this.view = p
-    const t = detailOpacity(lens)
+    const t = detailOpacity(lens, !!state.orbit)
     const dpr = quick ? 1 : v.dpr
     if (
       this.network.canvas.width !== Math.round(v.w * dpr) ||
@@ -103,7 +107,7 @@ export class Scene {
     const p = this.view ?? lens.p
     const ctx = this.flow
     ctx.clearRect(0, 0, v.w, v.h)
-    const t = detailOpacity(lens)
+    const t = detailOpacity(lens, !!state.orbit)
     if (t < 1) {
       ctx.globalAlpha = 1 - t
       if (state.layout === 'starfield') starlight(ctx, lens, p, this.bands, seconds, state.labels, motion)

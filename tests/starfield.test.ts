@@ -1,3 +1,6 @@
+import { Wiring } from '../src/draw/wiring.ts'
+import type { Pen } from '../src/draw/pens.ts'
+import { Timeline } from '../src/timeline.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Contents } from '../src/draw/details.ts'
@@ -82,4 +85,45 @@ test('overview geometry stays bounded for every layout', () => {
       }
     }
   }
+})
+
+test('every shared expert receives a wire even in a sampled bank of 896', () => {
+  const lens = new Lens(kimi31, screen)
+  const node = lens.plate(2).children[1]
+  const seeds = new Set<number>()
+  const ink = new Wiring()
+  ink.wire = (_ctx, _face, _a, _b, _color, seed) => {
+    seeds.add(seed)
+  }
+  ink.connect({} as Pen, lens.p.plate(2), node, [255, 255, 255])
+  for (const n of node.children.filter((c) => c.role === 'shared')) assert.ok(seeds.has(n.start), n.address)
+  assert.ok(seeds.size < 100, 'other routes remain sampled')
+})
+
+test('live stars and weight inputs change with each visit to a shared Pocket block', () => {
+  const lens = new Lens(pocket, screen)
+  const lab = new Lab(pocket)
+  lab.loops = 3
+  const e = new Experiment(lens, lab, 'inference')
+  const tl = new Timeline(e)
+  const stage = 1
+  const t = lens.plate(stage).children[1].children.find((n) => n.tensor?.kind === 'down')!.tensor!
+  const passes = new Set<number>()
+  const powers = []
+  for (const time of [0, 10.6, 12.4]) {
+    tl.seek(time)
+    passes.add(e.visit)
+    const trace = e.active!.earlier[e.visit - 1] ?? e.active!.trace
+    const channel = trace.get('down:' + t.start)!.input
+    const sky = stars(lens, lens.p, playback(e), stage)
+    assert.deepEqual(
+      sky.map((q) => q.power),
+      Array.from(channel, (x) => 0.05 + 0.95 * Math.tanh(Math.abs(x))),
+    )
+    assert.equal(e.inspect(t, t.start).signal, channel[0])
+    powers.push(sky.map((q) => q.power))
+  }
+  assert.equal(passes.size, 3)
+  assert.notDeepEqual(powers[0], powers[1])
+  assert.notDeepEqual(powers[1], powers[2])
 })

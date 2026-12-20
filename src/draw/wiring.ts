@@ -96,7 +96,7 @@ export class Wiring {
         const selected = routed && route?.(node.plate, child.index)
         // In very large banks sampled paths provide context, but every
         // active expert gets a path and every expert gets a star.
-        if (children.length > 160 && !selected && child.index % 13 !== 0) continue
+        if (routed && children.length > 160 && !selected && child.index % 13 !== 0) continue
         const from = routed ? router! : source
         const seed = child.start
         const a = at(from, 0.14 + 0.72 * noise(seed))

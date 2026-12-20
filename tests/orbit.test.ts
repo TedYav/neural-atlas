@@ -1,3 +1,4 @@
+import { detailOpacity } from '../src/draw/scene.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Orbit, initialAngle, orbitView, pickSheet, rotation } from '../src/orbit.ts'
@@ -116,4 +117,17 @@ test('old and new links round trip without accepting arbitrary options or angles
   for (const raw of ['NaN,22', '37,96', '23.0,31', '-181,77', '<script>', '-37,1e2']) {
     assert.deepEqual(appearanceOf('view=bogus&palette=999&orbit=' + raw), flat)
   }
+})
+
+test('no flat interiors appear until the 3D overview is aligned, even for only two blocks', () => {
+  for (const m of models)
+    for (const v of [desktop, phone, { w: 2560, h: 1300, dpr: 1 }]) {
+      const lens = new Lens(m, v)
+      for (const z of [1, 1.35, 1.65, 1.87, 2, 2.24, 2.48, 2.67, 3, 3.4]) {
+        lens.cam.zoom = z
+        if (orbitView(lens, initialAngle).rotated) assert.equal(detailOpacity(lens, true), 0)
+      }
+      lens.cam = lens.stops[1].cam
+      assert.equal(detailOpacity(lens, true), 1)
+    }
 })

@@ -69,6 +69,8 @@ export interface Result {
   loops: number
   /** Inputs and outputs at the final token, on the final visit. */
   trace: Map<string, Activation>
+  /** Block activations for the same token on each earlier recurrence. */
+  earlier: Map<string, Activation>[]
   /** Attention at the final token, indexed by visit, then head. */
   attention: AttentionTrace[][]
 }
@@ -83,6 +85,8 @@ class Tape {
   w: Values
   dw = vector(counts(m).total)
   trace = new Map<string, Activation>()
+  private earlier: Map<string, Activation>[] = []
+  private recording = this.trace
   attention: AttentionTrace[][] = []
   cache: KV[][] = []
   back: (() => void)[] = []
@@ -111,7 +115,7 @@ class Tape {
       for (let j = 0; j < n; j++) sum += x.x[j] * this.w[row + j]
       y.x[i] = sum
     }
-    this.trace.set(tensorKey(t), { input: x.x, output: y.x })
+    this.recording.set(tensorKey(t), { input: x.x, output: y.x })
     this.back.push(() => {
       for (let i = 0; i < t.rows; i++) {
         const row = t.start + i * t.cols
@@ -135,7 +139,7 @@ class Tape {
     const inv = 1 / Math.sqrt(variance + 1e-5)
     const u = x.x.map((value) => (value - mean) * inv)
     for (let i = 0; i < n; i++) y.x[i] = u[i] * this.w[offset + i] + this.w[offset + n + i]
-    this.trace.set(tensorKey(t), { input: u, output: y.x })
+    this.recording.set(tensorKey(t), { input: u, output: y.x })
     this.back.push(() => {
       let sum = 0
       let weighted = 0
@@ -257,6 +261,9 @@ class Tape {
     for (let i = prefix; i < inputs.length; i++) {
       let x = this.add(this.lookup(tables[0], inputs[i]), this.lookup(tables[1], i))
       for (let k = 0; k < loops; k++) {
+        // Only the final token is displayed. Reuse these maps for each
+        // prefix position, keeping separate activations for each visit.
+        this.recording = k === loops - 1 ? this.trace : (this.earlier[k] ??= new Map())
         for (let j = 0; j < blocks.length; j++) x = this.block(x, blocks[j], k * blocks.length + j)
       }
       last = x
@@ -277,6 +284,7 @@ class Tape {
       probabilities,
       gradients: this.dw,
       trace: this.trace,
+      earlier: this.earlier,
       attention: this.attention,
     }
   }
