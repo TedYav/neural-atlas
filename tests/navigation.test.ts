@@ -2,11 +2,30 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { center, noise } from '../src/math.ts'
 import { models } from '../src/models.ts'
-import { anchoredZoom, interpolate, Lens } from '../src/navigate.ts'
+import { anchoredZoom, interpolate, Lens, plateLimit } from '../src/navigate.ts'
+import { detailOpacity } from '../src/draw/scene.ts'
 import { home, projection } from '../src/view.ts'
 
 const wide = { w: 1440, h: 734, dpr: 2 }
 const phone = { w: 390, h: 614, dpr: 2 }
+
+test('visible interiors fit in the cache throughout a zoom, including on wide monitors', () => {
+  for (const model of models) {
+    for (const w of [320, 1440, 2560, 5120]) {
+      const lens = new Lens(model, { ...wide, w })
+      const layer = lens.p.layerZoom
+      for (let zoom = 1; zoom < layer; zoom *= 1.05) {
+        lens.cam.zoom = zoom
+        if (detailOpacity(lens) > 0) {
+          const p = lens.p
+          assert.ok(p.last - p.first + 1 <= plateLimit)
+        }
+      }
+      lens.cam.zoom = layer
+      assert.equal(detailOpacity(lens), 1)
+    }
+  }
+})
 
 test('wheel and pinch anchors stay attached to a rotating sheet', () => {
   for (const m of models)

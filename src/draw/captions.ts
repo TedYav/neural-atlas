@@ -34,7 +34,8 @@ export const share = (n: number, total: number) => {
  * When there is only space for an index, its parent shows the shared size. */
 function label(ctx: Pen, r: Rect, tone: RGB, names: string[], metrics: string[], size: number, mid: number) {
   if (size < 8 || r.w < 18 || r.h < 11) return
-  const pad = clamp(r.w * 0.036, 4, 24)
+  const pad = clamp(r.w * 0.036, r.w < 90 ? 2 : 4, 24)
+  const gap = r.w < 90 ? 3 : 8
   const width = r.w - 2 * pad
   const small = clamp(size - 1.2, 8, 14)
   const font = `540 ${size}px Inter, sans-serif`
@@ -46,7 +47,7 @@ function label(ctx: Pen, r: Rect, tone: RGB, names: string[], metrics: string[],
     const left = ctx.measureText(name).width
     if (left > width) continue
     if (!title) title = name
-    const fit = metrics.find((t) => t.length * small * 0.6 + left + 8 < width)
+    const fit = metrics.find((t) => t.length * small * 0.6 + left + gap < width)
     if (fit) {
       title = name
       metric = fit
@@ -139,10 +140,10 @@ export function groupCaption(ctx: Pen, r: Rect, node: Region, c: RGB, m: Model) 
       : node.children.find((n) => n.role === 'head')
     const n = feed ? m.experts : m.heads
     const product = repeated
-      ? `${n} ${feed ? 'experts' : 'heads'} × ${amount(repeated.count)}`
+      ? `${n} ${feed ? 'experts' : m.kv !== m.heads ? 'queries' : 'heads'} × ${amount(repeated.count)}`
       : `${full(block.hidden)} features`
     const secondary = feed && block.shared ? `${product} · ${block.shared} shared` : product
-    const two = band >= 27 && r.w > 135
+    const two = band >= 24 && r.w > 135
     const compact = r.w < 245
     const metrics = [`${count} · ${percent}`, count]
     if (!two && r.w > 300) metrics.unshift(`${product} · ${count} · ${percent}`)

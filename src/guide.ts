@@ -134,7 +134,7 @@ export function modelInfo(m: Model) {
     <dl class="facts">${rows.map(([key, val]) => `<div><dt>${key}</dt><dd>${val}</dd></div>`).join('')}</dl>
     ${
       m.kimi
-        ? `<h3>About ${short(activeSize(m))} active per token</h3><p>Moonshot reports this rounded figure. Counting the entire token table and the selected and shared text paths gives ${short(c.active, 2)}. Only the needed input row is read.${m.kimi.hybrid ? ' The image encoder stays idle for text.' : ''}</p>`
+        ? `<h3>About ${short(activeSize(m))} active per token</h3><p>Moonshot reports this rounded figure. The selected and shared text paths total ${short(c.active - m.width * m.vocab, 2)} without the input table, or ${short(c.active, 2)} including it. Only one input row is read for the new token.${m.kimi.hybrid ? ' The image encoder stays idle for text.' : ''}</p>`
         : m.experts > 1
           ? `<h3>${short(c.active)} active per token</h3>
       <p>About ${((100 * c.active) / c.total).toFixed(1)}% of the model is active for a single token. A router selects ${m.active} of ${m.experts} experts in each block. This conventional estimate includes every shared parameter, including the entire input table. The input lookup uses only the requested rows.</p>`

@@ -287,4 +287,10 @@
   .run-lens button { height: 30px; width: 30px }
   #memo h3 { margin-bottom: 4px }
   :is(#train-again,#sample-again) { margin-top: 4px }
+  /* Keep all 896 routes visible below the camera controls, including
+     in landscape with the phone browser's address bar expanded. */
+  #memo:has(.expert-city.compact) { width:236px; padding:6px 9px }
+  #memo:has(.expert-city.compact) h3 { font-size:9px }
+  .expert-city.compact { gap:.5px 1px }
+  .expert-city.compact b { height:1.25px }
 }

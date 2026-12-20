@@ -1,8 +1,8 @@
 import { beacon, contribution, wave, type Signal } from './activity.ts'
 import type { Region } from '../atlas.ts'
 import { clamp, noise, smooth, type Point } from '../math.ts'
-import type { Lens } from '../navigate.ts'
-import type { View } from '../view.ts'
+import { plateLimit, type Lens } from '../navigate.ts'
+import { FACE, type View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
 import { constellation, sparks } from './constellation.ts'
 import { contextDiagram } from './context.ts'
@@ -13,7 +13,10 @@ import { glow, light, surface, type Pen } from './pens.ts'
 export function detailOpacity(lens: Lens) {
   const p = lens.p
   const atHome = p.width / lens.cam.zoom
-  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * 0.2))
+  // Wait until all visible interiors fit in the sheet cache. Otherwise a
+  // wide screen could evict every expert bank before the very next frame.
+  const fitCache = (lens.view.w * FACE) / (plateLimit - 2)
+  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * 0.2), fitCache)
   const end = Math.min(p.layerZoom * atHome, Math.max(start * 1.8, Math.min(385, lens.view.w * 0.53)))
   return smooth(start, end, p.width)
 }

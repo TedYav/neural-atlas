@@ -84,8 +84,8 @@
   .trail:has(.segment:nth-of-type(3)) .coordinates { order:1;flex-basis:100% }
   .trail:has(.segment:nth-of-type(3)) .model-crumb { border:0;padding-right:2px }
   .trail .segment small { white-space:nowrap; max-width:84px;text-overflow:ellipsis;overflow:hidden }
-  #inspector { background:linear-gradient(#060911fe 0,#060911dd 65px,#06091100 106px) }
-  #inspector:has(.segment:nth-of-type(3)) { background:linear-gradient(#060911fe 0,#060911dd 99px,#06091100 136px) }
+  #inspector { background:linear-gradient(#060911fe 0,#060911fb 82px,#06091100 106px) }
+  #inspector:has(.segment:nth-of-type(3)) { background:linear-gradient(#060911fe 0,#060911f5 104px,#06091100 136px) }
   .subject { font-size:11.5px;line-height:1.4 }
   .trail:has(.segment:nth-of-type(3)) + #in-frame + .subject { margin-top:3px }
 }
@@ -105,13 +105,14 @@
   .trail:has(.segment:nth-of-type(3)) + #in-frame + .subject { font-size:11px }
   .subject { margin-top:3px }
   #modal:has(.part-dialog) { padding:17px 15px;max-height:94dvh }
-  #modal .part-dialog h2 { font-size:18px; margin-right:25px }
+  #modal .part-dialog h2 { font-size:18px; margin-block-start:13px }
   #part-graph { margin:12px 0 }
   #modal .part-dialog .ratio-explainer {font-size:14px}
   #modal .part-dialog .basis {font-size:12px; line-height:1.4}
 }
 @media(max-height:510px) {
-  #inspector { padding-top:3px }
+  #inspector { padding-top:3px; background:linear-gradient(#060911fb,#060911e8 30px,#06091100 54px) }
+  #inspector:has(#part-scale:not([hidden])) #in-frame {display:none}
   #part-scale { right:13px;left:auto; transform:none; bottom:6px; padding:4px 9px; gap:12px }
   #part-scale .part { font-size:10px;gap:5px }
   #part-scale .part b { font-size:10px }

@@ -391,6 +391,46 @@ function residual(ctx: Pen, r: Rect, c: RGB, labels: boolean) {
   }
 }
 
+/** At a distance each expert is only a few pixels high. Keep the exact
+ * grid, address and highlighted routes, but skip thousands of tiny frames. */
+function tinyBank(d: Context, node: Region, c: RGB) {
+  const tile = node.children.at(-1)!
+  if (tile.role !== 'expert' || d.model.experts <= 64) return false
+  const { ctx, face, clip } = d
+  const w = tile.box.w * face.w,
+    h = tile.box.h * face.h
+  if (Math.min(w, h) >= (d.quick ? 14 : 7)) return false
+  const first = node.children.length - d.model.experts
+  for (let i = 0; i < first; i++) group(d, node.children[i], c)
+  const alpha = ctx.globalAlpha
+  const active = d.routes?.(node.plate)
+  const gap = Math.min(0.7, w * 0.12, h * 0.12)
+  ctx.fillStyle = ink(c)
+  for (let i = first; i < node.children.length; i++) {
+    const child = node.children[i],
+      b = child.box
+    if (!visible(b, clip)) continue
+    const x = face.x + face.w * b.x,
+      y = face.y + face.h * b.y
+    const strength = noise(child.start)
+    ctx.globalAlpha = alpha * (active?.length ? 0.09 : 0.33) * (0.48 + strength)
+    ctx.fillRect(x + gap, y + gap, w - gap * 2, h - gap * 2)
+    if (!active && w > 5 && strength > 0.979) light(ctx, x + w / 2, y + h / 2, Math.min(9, w), c)
+  }
+  ctx.globalAlpha = alpha
+  if (active) {
+    ctx.fillStyle = ink(positive)
+    for (const choice of active) {
+      const b = node.children[first + choice].box
+      const x = face.x + face.w * b.x,
+        y = face.y + face.h * b.y
+      ctx.fillRect(x, y, w, h)
+      light(ctx, x + w / 2, y + h / 2, Math.min(12, w), positive, 0.9)
+    }
+  }
+  return true
+}
+
 function group(d: Context, node: Region, c: RGB) {
   const { ctx, face, v, clip } = d
   if (!visible(node.box, clip)) return
@@ -439,7 +479,7 @@ function group(d: Context, node: Region, c: RGB) {
     }
     if (small < 23 && !module) {
       dust(ctx, inset(r, small * 0.08), c, start, false)
-    } else {
+    } else if (role !== 'feed' || !tinyBank(d, node, c)) {
       for (const child of node.children) group(d, child, c)
     }
   }

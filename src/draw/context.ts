@@ -187,7 +187,7 @@ export function contextDiagram(ctx: Pen, lens: Lens, state: Contents, sec: numbe
         state.highlight?.role === 'head' && state.highlight.plate === i ? state.highlight : focused
       const pair = lens.path.find((n) => n.role === 'kv')
       const h = selected?.index ?? (pair ? (pair.index * m.heads) / m.kv : Math.floor(m.heads * 0.38))
-      if (a.h > 39 && a.w > 105 && a.x + a.w > 0 && a.x < view.w) {
+      if (a.h > (kda ? 24 : 37) && a.w > 105 && a.x + a.w > 0 && a.x < view.w) {
         if (kda) memory(ctx, a, color, sec, state.labels)
         else arcs(ctx, a, h, state.attention(i, h), color, sec, state.labels)
       }

@@ -137,6 +137,9 @@ export interface Flight {
   pause?: number
 }
 
+/** Leave room for partly visible sheets at both sides of the frame. */
+export const plateLimit = 12
+
 export class Lens {
   model: Model
   view: View
@@ -168,7 +171,7 @@ export class Lens {
   plate(n: number) {
     if (!this.plates.has(n)) {
       // A long sideways trip need not retain every expert in every layer.
-      if (this.plates.size >= 12) this.plates.delete(this.plates.keys().next().value!)
+      if (this.plates.size >= plateLimit) this.plates.delete(this.plates.keys().next().value!)
       this.plates.set(n, makePlate(this.model, n))
     }
     return this.plates.get(n)!

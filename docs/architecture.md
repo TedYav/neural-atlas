@@ -58,7 +58,9 @@ A block has two normalizations, attention, an optional router and all its feedfo
 
 In K3.1 Pro a routed expert uses a compressed input of width 3,584. Its three matrices hold `3 × 3,584 × 3,072 = 33,030,144` numbers. A shared expert uses the full width of 7,168 and holds twice as many.
 
-The overview shows Moonshot’s published active sizes of 32B and 104B. Including the entire input table, the selected and shared text paths sum to 32,861,500,928 and 105,542,546,176 respectively. The image encoder and bridge stay idle during the text example.
+As a cross-check, every block in each index has the same tensor names as its example of that type. Repeating the stored byte counts for those examples and adding the remaining tensors reproduces the indexes’ total sizes exactly. Kimi K2 occupies 1,029,173,256,720 bytes and Kimi K3.1 Pro occupies 1,561,217,377,280 bytes in these representations. Quantization changes storage size without changing the number of logical weights.
+
+The overview shows Moonshot’s published active sizes of 32B and 104B. Including the entire input table, the selected and shared text paths sum to 32,861,500,928 and 105,542,546,176 respectively. Excluding that table gives about 31.69B and 104.37B, consistent with the published figures after rounding. The image encoder and bridge stay idle during the text example.
 
 ## What does “Hi!” cost?
 
@@ -68,7 +70,7 @@ In GPT-2 Small, `d = 768` and `f = 3,072`. For one new position with `s` availab
 
 Using `s = 1` and `s = 2` gives **247,119,360 multiplications**. This counts individual products in matrix operations. It excludes additions, nonlinear functions, normalization, sampling, the rest of a real chat prompt and implementation-specific overhead. It is neither a timing estimate nor a hardware instruction count.
 
-For Kimi we count just the text projections, including the selected experts, shared experts, router and vocabulary scores. This leaves out recurrent updates, short convolutions, attention comparisons, cache operations, sparse selection and vision. The tour visits a latent attention block and follows the 512 inputs to a value projection.
+For Kimi we count just the text projections, including the selected experts, shared experts, router and vocabulary scores. This leaves out recurrent updates, short convolutions, attention comparisons, cache operations, sparse selection and vision. The tour visits latent attention in K2 block 31 and gated DSA in K3.1 Pro block 48. Both use 512 compressed inputs for the value projection.
 
 ## Geometry and scale
 

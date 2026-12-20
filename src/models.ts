@@ -28,7 +28,8 @@ export interface Model {
   experts: number
   active: number
   tied: boolean
-  /** GPT-style affine LayerNorm, linear biases and GELU. Otherwise RMSNorm and SwiGLU. */
+  /** GPT-style affine LayerNorm and biased projections. Otherwise use
+   * scale-only normalization and a gated feedforward network. */
   affine: boolean
   kimi?: { dense: number; shared: number; expertWidth: number; hybrid: boolean; reportedActive: number }
   sources: [string, string][]

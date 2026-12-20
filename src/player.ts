@@ -214,7 +214,7 @@ function memo(tl: Timeline) {
         return title('Feedforward') + large(dims) + note('Features per token')
       }
       return (
-        title(`${node.title} matrix`) +
+        title(`${node.title} · ${node.address}`) +
         large(`${full(node.tensor!.rows)} × ${full(node.tensor!.cols - Number(node.tensor!.bias))}`) +
         note(`${full(node.count)} parameters${node.tensor!.bias ? ' including biases' : ''}`)
       )
@@ -258,7 +258,9 @@ function memo(tl: Timeline) {
         return (
           title('Just to say “Hi!”') +
           large(full(helloWork(m))) +
-          note('Individual multiplications in the matrices') +
+          note(
+            m.kimi ? 'Multiplications in the text projections' : 'Individual multiplications in the matrices',
+          ) +
           '<button class="about method">How is this counted? ' +
           icon('info') +
           '</button>'
@@ -278,7 +280,7 @@ function memo(tl: Timeline) {
       return (
         title('Gradient · one weight') +
         large(signed(e.weightChange.gradient, 6)) +
-        note(`Block ${e.block} · Expand · ${e.focus.title} ${e.focus.index + 1}`)
+        note(`${e.path.find((r) => r.role === 'matrix')!.title} · ${e.focus.address}`)
       )
     case 'update':
       return (
