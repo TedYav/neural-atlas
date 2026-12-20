@@ -1,12 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { center, noise } from '../src/math.ts'
-import { models } from '../src/models.ts'
-import { anchoredZoom, interpolate, Lens } from '../src/navigate.ts'
+import { models, kimi31 } from '../src/models.ts'
+import { aim } from '../src/location.ts'
+import { anchoredZoom, interpolate, Lens, plateLimit } from '../src/navigate.ts'
+import { detailOpacity, targetAt } from '../src/draw/scene.ts'
 import { home, projection } from '../src/view.ts'
 
 const wide = { w: 1440, h: 734, dpr: 2 }
 const phone = { w: 390, h: 614, dpr: 2 }
+
+test('visible interiors fit in the cache throughout a zoom, including on wide monitors', () => {
+  for (const model of models) {
+    for (const w of [320, 1440, 2560, 5120]) {
+      const lens = new Lens(model, { ...wide, w })
+      const layer = lens.p.layerZoom
+      for (let zoom = 1; zoom < layer; zoom *= 1.05) {
+        lens.cam.zoom = zoom
+        if (detailOpacity(lens) > 0) {
+          const p = lens.p
+          assert.ok(p.last - p.first + 1 <= plateLimit)
+        }
+      }
+      lens.cam.zoom = layer
+      assert.equal(detailOpacity(lens), 1)
+    }
+  }
+})
 
 test('wheel and pinch anchors stay attached to a rotating sheet', () => {
   for (const m of models)
@@ -98,5 +118,21 @@ test('a landscape phone with browser chrome can still show the weight value in t
     lens.cam = lens.last.cam
     const { w, h } = lens.last.node!.box
     assert.ok(Math.min(w * lens.p.width, h * lens.p.height) >= 54, m.name)
+  }
+})
+
+test('a tap can enter a three-pixel expert from the phone panel, including its gutter', () => {
+  const lens = new Lens(kimi31, { w: 320, h: 405, dpr: 2 })
+  assert.ok(aim(lens, '48:F'))
+  const feed = lens.path[1]
+  const experts = feed.children.filter((n) => n.role === 'expert')
+  for (const n of [0, 45, 450, 895]) {
+    const r = experts[n]
+    const b = r.box
+    assert.ok(b.h * lens.p.height < 6)
+    for (const delta of [0, 0.54]) {
+      const pos = lens.p.project(48, b.x + b.w * (0.5 + delta), b.y + b.h * 0.5)
+      assert.equal(targetAt(lens, pos)?.address, r.address)
+    }
   }
 })

@@ -9,9 +9,7 @@ import type { Lens } from './navigate.ts'
 
 export const scales = [
   { id: 'one', name: 'One parameter', count: 1 },
-  ...models
-    .map((m) => ({ id: m.id, name: m.name, count: counts(m).total }))
-    .sort((a, b) => a.count - b.count),
+  ...models.map((m) => ({ id: m.id, name: m.name, count: counts(m).total })),
 ]
 
 export const logLimit = Math.log10(scales.at(-1)!.count)
@@ -180,7 +178,7 @@ export function compare(dialog: HTMLDialogElement, lens: Lens, state: Contents) 
       <div class="measure-aside">
         <div class="units"><span id="capacity"></span><small>parameters inside the ruler</small></div>
         <p id="countdown"></p>
-        <div id="disc-list">${choices.reverse().join('')}</div>
+        <div id="disc-list">${choices.join('')}</div>
       </div>
     </div>
     <div class="measure-controls">

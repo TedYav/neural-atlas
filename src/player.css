@@ -1,5 +1,9 @@
 #app.playing { --dock: 164px }
-#app.playing #model-list { top: calc(var(--top) + 66px) }
+#app.playing #model-list {
+  --menu-top: calc(var(--top) + 66px);
+  top: var(--menu-top);
+  max-height: calc(100% - var(--menu-top) - 8px);
+}
 #app.cinema { --top: 0px; --dock: 0px }
 #app.cinema > :is(#top,#dock,#transport) { display: none }
 #app.cinema #stage { grid-row: 2 }
@@ -110,6 +114,17 @@
 .cache-grid i { height: 7px; background: #ffffff10; border-radius: 1px }
 .cache-grid .saved { background: #9c9aef; box-shadow: 0 0 3px #ad98f355 }
 .cache-grid .saved:last-child { background: var(--accent) }
+.cache-grid.hybrid { gap:5px 2px }
+.cache-grid.hybrid span { gap:1px }
+.cache-grid.hybrid i { height:4px }
+.cache-grid .memory .updated { background:#ffcf77; box-shadow:0 0 4px #ffcf7744 }
+.cache-grid .memory .retained { background:#a77d4c }
+.memo-note .state-key { color:#ffcf77 }
+.memo-note .cache-key { color:var(--accent) }
+@media (max-height:510px), (max-width:750px) {
+  .cache-grid.hybrid i { height:2.5px }
+  .cache-grid.hybrid { gap:3px 1px }
+}
 .expert-city { display: grid; grid-template-columns: repeat(8,1fr); gap: 2px }
 .expert-city b { display: grid; place-content: center; background: #232b40; color: #adb6ce; font: 10px/16px var(--mono); border-radius: 2px }
 .expert-city .on { color: #072322; background: var(--accent); box-shadow: 0 0 9px #76efda93 }
@@ -264,3 +279,22 @@
 
 .second-pass .token.lit { color: #dfe7f5; background: #151d2b; box-shadow: inset 0 0 0 1px #ffffff0e }
 .second-pass .reply { color: var(--accent) }
+
+/* Each dot in the routing panel remains one expert, even for 896 choices. */
+.expert-city.compact { grid-template-columns: repeat(var(--columns), 1fr); gap: 1px }
+.expert-city.compact b { height: 3px; border-radius: 1px }
+.expert-city.compact .on { box-shadow: 0 0 5px var(--accent) }
+@media (max-height: 510px), (max-width: 750px) {
+  .expert-city.compact b { height: 1.5px }
+}
+@media (max-height: 380px) {
+  .run-lens button { height: 30px; width: 30px }
+  #memo h3 { margin-bottom: 4px }
+  :is(#train-again,#sample-again) { margin-top: 4px }
+  /* Keep all 896 routes visible below the camera controls, including
+     in landscape with the phone browser's address bar expanded. */
+  #memo:has(.expert-city.compact) { width:236px; padding:6px 9px }
+  #memo:has(.expert-city.compact) h3 { font-size:9px }
+  .expert-city.compact { gap:.5px 1px }
+  .expert-city.compact b { height:1.25px }
+}

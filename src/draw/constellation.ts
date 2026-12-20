@@ -1,5 +1,5 @@
 import { clamp, lerp, noise, smooth, type Point } from '../math.ts'
-import type { Model } from '../models.ts'
+import { routedAt, type Model } from '../models.ts'
 import type { Projection } from '../view.ts'
 import type { Lens } from '../navigate.ts'
 import type { Contents } from './details.ts'
@@ -23,8 +23,8 @@ interface Strand {
 function clusterCount(m: Model, i: number) {
   return !i || i === m.layers + 1
     ? 9
-    : m.experts > 1
-      ? m.experts
+    : routedAt(m, i)
+      ? Math.min(64, m.experts)
       : m.layers < 8
         ? 12
         : m.layers < 50
@@ -47,13 +47,16 @@ function clusters(lens: Lens, state: Contents) {
   const first = Math.max(0, p.first - 1)
   const last = Math.min(m.layers + 1, p.last + 1)
   for (let i = first; i <= last; i++) {
-    const end = !i || i === m.layers + 1
     const n = clusterCount(m, i)
+    const lit =
+      routedAt(m, i) && state.routes
+        ? new Set(state.routes(i).map((j) => Math.floor((j * n) / m.experts)))
+        : undefined
     const nodes: Cluster[] = []
     for (let j = 0; j < n; j++) {
       const id = 511 * i + j * 19
       const q = starAt(p, m, i, j)
-      const active = end || !state.route || state.route(i, j)
+      const active = !lit || lit.has(j)
       nodes.push({ ...q, active, scale: radius * (0.54 + 0.68 * noise(id + 77)) * (n > 32 ? 0.58 : 1) })
     }
     groups[i + 1] = nodes
@@ -118,7 +121,7 @@ function glowNode(ctx: Pen, node: Cluster, color: RGB, key: number, nearby: bool
 }
 
 /** A sampled connectome view of the same sheets. Each cluster stands for
- * features in a block, or one routed expert on a sparse model. */
+ * features in a dense block or a group of one or more routed experts. */
 export function constellation(ctx: Pen, lens: Lens, state: Contents, quick: boolean) {
   const paths: Strand[][] = []
   const { groups, first, last } = clusters(lens, state)

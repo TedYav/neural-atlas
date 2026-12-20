@@ -3,7 +3,7 @@ import type { Experiment, Prediction } from './experiment.ts'
 import { el, html, text } from './hud.ts'
 import { icon } from './icons.ts'
 import { clamp, full, magnification, noise, short } from './math.ts'
-import { counts, helloWork } from './models.ts'
+import { activeSize, counts, helloWork } from './models.ts'
 import type { Lens } from './navigate.ts'
 import { examples } from './pocket.ts'
 import { describeScale, type Timeline } from './timeline.ts'
@@ -133,8 +133,19 @@ function cacheDiagram(tl: Timeline) {
   const { e } = tl
   const m = e.model
   const n = e.pass.context.length
-  const cells = Math.min(m.layers * e.loops, 32)
   const entry = (tl.motion.repeat - 1) * m.layers + Math.floor(tl.motion.pulse * (m.layers + 3) - 1)
+  if (m.kimi?.hybrid) {
+    // Three rows let us show all 93 blocks. A gold state is updated in
+    // place. A sparse-attention cache gains a new entry for each token.
+    return `<div class="cache-grid hybrid" style="--n:31">${counts(m)
+      .blocks.map((b, i) => {
+        if (b.a.method === 'kda')
+          return `<span class="memory"><i class="${i < entry ? 'updated' : n > 1 ? 'retained' : ''}"></i></span>`
+        return `<span>${Array.from({ length: n }, (_, j) => `<i class="${j + 1 < n || i < entry ? 'saved' : ''}"></i>`).join('')}</span>`
+      })
+      .join('')}</div>`
+  }
+  const cells = Math.min(m.layers * e.loops, 32)
   return `<div class="cache-grid" style="--n:${cells}">${Array.from({ length: cells }, (_, i) => {
     const layer = Math.floor((i * m.layers * e.loops) / cells)
     return `<span>${Array.from({ length: n }, (_, j) => `<i class="${j + 1 < n || layer < entry ? 'saved' : ''}"></i>`).join('')}</span>`
@@ -169,10 +180,20 @@ function memo(tl: Timeline) {
       )
     case 'cache':
       return (
-        title(e.mode === 'hello' ? 'Saved keys & values' : 'KV cache') +
+        title(
+          m.kimi?.hybrid
+            ? 'Two kinds of memory'
+            : m.kimi
+              ? 'Compressed KV cache'
+              : e.mode === 'hello'
+                ? 'Saved keys & values'
+                : 'KV cache',
+        ) +
         cacheDiagram(tl) +
         note(
-          `${pass.context.length} token ${pass.context.length === 1 ? 'slot' : 'slots'} × ${m.layers * e.loops} ${e.loops > 1 ? 'visits' : 'layers'}${m.layers > 32 ? ' · grouped' : ''}`,
+          m.kimi?.hybrid
+            ? '<span class="state-key">69 states</span> · <span class="cache-key">24 sparse caches</span>'
+            : `${pass.context.length} token ${pass.context.length === 1 ? 'slot' : 'slots'} × ${m.layers * e.loops} ${e.loops > 1 ? 'visits' : 'layers'}${m.layers > 32 ? ' · grouped' : ''}`,
         )
       )
     case 'attention': {
@@ -193,8 +214,8 @@ function memo(tl: Timeline) {
         return title('Feedforward') + large(dims) + note('Features per token')
       }
       return (
-        title(`${node.title} matrix`) +
-        large(`${full(node.tensor!.rows)} × ${full(m.width)}`) +
+        title(`${node.title} · ${node.address}`) +
+        large(`${full(node.tensor!.rows)} × ${full(node.tensor!.cols - Number(node.tensor!.bias))}`) +
         note(`${full(node.count)} parameters${node.tensor!.bias ? ' including biases' : ''}`)
       )
     }
@@ -211,10 +232,13 @@ function memo(tl: Timeline) {
     case 'expert': {
       const c = counts(m)
       const selected = e.experts(e.block)
+      const active = activeSize(m)
+      const columns = m.experts > 64 ? (m.experts === 896 ? 32 : 24) : 8
+      const badge = m.kimi ? ` + ${m.kimi.shared} shared` : ' experts'
       return (
-        title(`Block ${e.block} · ${m.active} of ${m.experts} experts`) +
-        `<div class="expert-city">${Array.from({ length: m.experts }, (_, i) => `<b class="${selected.includes(i) ? 'on' : ''}">${i + 1}</b>`).join('')}</div>` +
-        note(`${short(c.active)} of ${short(c.total)} active · ${((100 * c.active) / c.total).toFixed(1)}%`)
+        title(`Block ${e.block} · ${m.active} of ${m.experts}${badge}`) +
+        `<div class="expert-city ${m.experts > 64 ? 'compact' : ''}" style="--columns:${columns}">${Array.from({ length: m.experts }, (_, i) => `<b class="${selected.includes(i) ? 'on' : ''}" title="Expert ${i + 1}">${m.experts > 64 ? '' : i + 1}</b>`).join('')}</div>` +
+        note(`${short(active)} of ${short(c.total)} active · ${((100 * active) / c.total).toFixed(1)}%`)
       )
     }
     case 'loop':
@@ -234,7 +258,9 @@ function memo(tl: Timeline) {
         return (
           title('Just to say “Hi!”') +
           large(full(helloWork(m))) +
-          note('Individual multiplications in the matrices') +
+          note(
+            m.kimi ? 'Multiplications in the text projections' : 'Individual multiplications in the matrices',
+          ) +
           '<button class="about method">How is this counted? ' +
           icon('info') +
           '</button>'
@@ -254,7 +280,7 @@ function memo(tl: Timeline) {
       return (
         title('Gradient · one weight') +
         large(signed(e.weightChange.gradient, 6)) +
-        note(`Block ${e.block} · Expand · ${e.focus.title} ${e.focus.index + 1}`)
+        note(`${e.path.find((r) => r.role === 'matrix')!.title} · ${e.focus.address}`)
       )
     case 'update':
       return (

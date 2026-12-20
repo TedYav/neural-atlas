@@ -1,8 +1,8 @@
 import { beacon, contribution, wave, type Signal } from './activity.ts'
 import type { Region } from '../atlas.ts'
 import { clamp, noise, smooth, type Point } from '../math.ts'
-import type { Lens } from '../navigate.ts'
-import type { View } from '../view.ts'
+import { plateLimit, type Lens } from '../navigate.ts'
+import { FACE, type View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
 import { constellation, sparks } from './constellation.ts'
 import { contextDiagram } from './context.ts'
@@ -13,7 +13,10 @@ import { glow, light, surface, type Pen } from './pens.ts'
 export function detailOpacity(lens: Lens) {
   const p = lens.p
   const atHome = p.width / lens.cam.zoom
-  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * 0.2))
+  // Wait until all visible interiors fit in the sheet cache. Otherwise a
+  // wide screen could evict every expert bank before the very next frame.
+  const fitCache = (lens.view.w * FACE) / (plateLimit - 2)
+  const start = Math.max(1.2 * atHome, Math.min(100, lens.view.w * 0.2), fitCache)
   const end = Math.min(p.layerZoom * atHome, Math.max(start * 1.8, Math.min(385, lens.view.w * 0.53)))
   return smooth(start, end, p.width)
 }
@@ -34,11 +37,27 @@ export class Scene {
     space(this.sky, v, skin)
   }
 
+  /** A new lens can already have the latest dimensions before the resize
+   * observer fires. The static sky and moving overlay must also match. */
+  fits(v: View) {
+    const w = Math.round(v.w * v.dpr),
+      h = Math.round(v.h * v.dpr)
+    return (
+      this.flow.canvas.width === w &&
+      this.flow.canvas.height === h &&
+      this.sky.canvas.width === w &&
+      this.sky.canvas.height === h
+    )
+  }
+
   draw(lens: Lens, state: Contents, quick: boolean) {
     const { model: m, view: v, p } = lens
     const t = detailOpacity(lens)
     const dpr = quick ? 1 : v.dpr
-    if (this.network.canvas.width !== Math.round(v.w * dpr)) {
+    if (
+      this.network.canvas.width !== Math.round(v.w * dpr) ||
+      this.network.canvas.height !== Math.round(v.h * dpr)
+    ) {
       this.network = surface(this.network.canvas, { ...v, dpr })
     }
     const ctx = this.network
@@ -147,14 +166,27 @@ export function targetAt(lens: Lens, pos: Point) {
   if (lens.cam.zoom < p.layerZoom * 0.52 && u >= -0.09 && u <= 1.09) return root
   if (u < 0 || u > 1) return
   const path = lens.pathUnder(pos, p)
+  const focused = lens.stops[lens.level].node
   let target = root
   for (const node of path.slice(1)) {
     const b = node.box
-    if (u < b.x || u > b.x + b.w || v < b.y || v > b.y + b.h) break
     const size = Math.min(b.w * p.width, b.h * p.height)
-    const tile = node.role === 'head' || node.role === 'expert' || node.role === 'kv'
-    if (size < (node.role === 'weight' ? 5 : tile ? 6 : node.role === 'unit' ? 9 : 16)) break
-    if (target.role === 'expert' || target.role === 'head' || target.role === 'kv') {
+    const tile =
+      node.role === 'head' || node.role === 'expert' || node.role === 'shared' || node.role === 'kv'
+    // The first tap opens a crowded panel. At that stop, include the
+    // narrow gutters in the nearest tile's hit area so a second tap
+    // can enter even the 28-row expert bank on a small phone.
+    const mosaic = tile && size < 12 && target.address === focused?.address
+    const dx = mosaic ? b.w * 0.08 : 0,
+      dy = mosaic ? b.h * 0.09 : 0
+    if (u < b.x - dx || u > b.x + b.w + dx || v < b.y - dy || v > b.y + b.h + dy) break
+    if (!mosaic && size < (node.role === 'weight' ? 5 : tile ? 6 : node.role === 'unit' ? 9 : 16)) break
+    if (
+      target.role === 'expert' ||
+      target.role === 'shared' ||
+      target.role === 'head' ||
+      target.role === 'kv'
+    ) {
       if (target.box.w * p.width < 175) break
     }
     target = node

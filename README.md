@@ -16,9 +16,15 @@ Click the **parameter count** or press **C** to compare the models at the same s
 
 Then try three small experiments.
 
-1. **Find the scale.** Click the model name and choose **Atlas 10T**. Click **Weight**, then **Zoom out**. Follow the gold marker as one number disappears into a neuron, a matrix, an expert and a block.
+1. **Find the scale.** [Start at weight `47:04:E:83:227`](https://tedyav.github.io/neural-atlas/#giant/47:04:E:83:227) in Atlas 10T. Click **Zoom out**. Follow the gold marker as one number disappears into a neuron, a matrix, an expert and a block.
 2. **Follow a word.** Choose **Mixtral 8×7B** and **Inference**. Look for two lit experts in each block. When the next token enters, the route changes and the previous token’s keys and values remain available.
 3. **Change the answer.** Choose **Pocket GPT** and **Change one real weight**. Drag left until “The sky is blue” turns into “The sky is black”. Close the experiment to restore the original number. In **Training**, watch a real gradient step change the weights and the loss.
+
+### Read a block
+
+Open [block 47 in Atlas 10T](https://tedyav.github.io/neural-atlas/#giant/47). Its attention and expert panels get equal space so you can explore both. The thin strip above them shows their share of the block’s parameters. The mixture of experts holds **99.45%**. Tap the colored squares below to compare areas. A single expert has **768 times** as many parameters as the query projection of one head.
+
+The address above the map tells you where you are. In `47:04:E:83:227`, the parts mean block 47, expert 4, Expand, neuron 83 and input weight 227. Try [the same local weight in block 48](https://tedyav.github.io/neural-atlas/#giant/48:04:E:83:227). The local index stays the same. The stored number and its position in the model change.
 
 ## Controls
 
@@ -27,7 +33,9 @@ Then try three small experiments.
 | Zoom at a point | Wheel or pinch |
 | Pan | Drag or arrow keys |
 | Inspect a part | Click or tap it |
-| Compare the areas of all five models | Click the parameter count or press `C` |
+| Compare the areas of all seven models | Click the parameter count or press `C` |
+| Compare parts of a block | Tap the two colored squares below it |
+| Return to a parent or share a view | Tap a segment of the address or its link icon |
 | Change scale | Drag the ruler, click its labels, or use `+` and `−` |
 | Cinematic zoom | **Auto zoom** or `Z`. From a weight, the trip goes outward |
 | Fit the whole model | `0` or Home |
@@ -45,9 +53,13 @@ Then try three small experiments.
 | GPT-2 Small | 12 | 124,439,808 | Published shape, illustrated values and activity |
 | Mixtral 8×7B | 32 | 46,702,792,704 | Published shape, illustrated two-of-eight routing |
 | Llama 3.1 405B | 126 | 405,853,388,800 | Published shape, illustrated values and activity |
+| [Kimi K2](https://tedyav.github.io/neural-atlas/#kimi-k2) | 61 | 1,026,408,232,448 | Published shape, eight routed experts plus one shared in each sparse block |
+| [Kimi K3.1 Pro](https://tedyav.github.io/neural-atlas/#kimi-k31) | 93 | 2,780,110,363,392 | Published shape, 16 routed experts plus two shared in each sparse block, vision encoder included |
 | Atlas 10T | 96 | 9,954,672,001,024 | Invented two-of-64 mixture of experts |
 
 The large models use deterministic weights generated from their addresses. The atlas never downloads a checkpoint. “Hi!” is a scripted example. Pocket GPT uses a 24-token vocabulary and nine short training examples. It runs locally and keeps changes in memory until reset or reload.
+
+For a close look at two ways of remembering context, compare Kimi K3.1 Pro’s [running memory in block 47](https://tedyav.github.io/neural-atlas/#kimi-k31/47) with [sparse attention in block 48](https://tedyav.github.io/neural-atlas/#kimi-k31/48).
 
 See [How the atlas works](docs/architecture.md) for model sources, the arithmetic behind “Hi!”, the camera, and the limits of the illustration.
 

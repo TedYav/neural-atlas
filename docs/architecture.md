@@ -13,19 +13,23 @@ A final normalization and a linear map produce scores for the next token. Softma
 
 The next token travels through the network again. The KV cache holds keys and values for earlier positions, one set per block visit. The pale strips below the sheets show saved context. The current token adds the bright strip. Weights persist across prompts, while the cache belongs to a particular sequence.
 
+Kimi K2 keeps a compressed record of past tokens. Kimi K3.1 Pro mixes two kinds of memory. Its gold blocks update a running state in place with Kimi Delta Attention (KDA). Its gated DeepSeek Sparse Attention (DSA) blocks index saved positions and select up to 2,048 to read. In the inference view, watch a second token add a slot to each sparse cache while the gold states change in place.
+
 ## Layouts and sources
 
 The [model definitions](../src/models.ts) are the source of dimensions and counts in the app. These are parameter counts for the represented layouts. They exclude checkpoints’ auxiliary buffers, inference caches, optimizer state and quantization metadata.
 
-* **GPT-2 Small** follows [OpenAI’s original implementation](https://github.com/openai/gpt-2/blob/master/src/model.py) and [the 124M model configuration](https://huggingface.co/openai-community/gpt2/blob/main/config.json). The output layer reads the same token table as the input. Both views lead to the same scalar addresses.
+* **GPT-2 Small** follows [OpenAI’s original implementation](https://github.com/openai/gpt-2/blob/master/src/model.py) and [the 124M model configuration](https://huggingface.co/openai-community/gpt2/blob/main/config.json). The output layer reads the same token table as the input. The two paths lead to the same global parameter numbers.
 * **Mixtral 8×7B** follows [the Mixtral paper](https://arxiv.org/abs/2401.04088) and [Mistral’s configuration](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1/blob/main/config.json). Eight key/value groups serve 32 queries. Each token uses two of eight feedforward experts per block.
 * **Llama 3.1 405B** follows [Meta’s architecture table](https://arxiv.org/abs/2407.21783) and [the 405B configuration published with Red Hat’s FP8 conversion](https://huggingface.co/RedHatAI/Meta-Llama-3.1-405B-Instruct-FP8/blob/main/config.json). The count uses 128,256 vocabulary rows, independent input and output tables, 128 query heads and eight key/value groups.
+* **Kimi K2** follows Moonshot AI’s [model card](https://huggingface.co/moonshotai/Kimi-K2-Instruct) and [configuration](https://huggingface.co/moonshotai/Kimi-K2-Instruct/blob/fd1984e2b7a3350dbf7305fe73a4ede25c14de50/config.json). It uses 64 heads of multi-head latent attention. A dense block comes first. In each of the next 60 blocks the router chooses eight of 384 experts. One more expert always runs.
+* **Kimi K3.1 Pro** follows Moonshot AI’s [model card](https://huggingface.co/moonshotai/Kimi-K3.1-Pro) and [configuration](https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/c51ef0766d2cef8b78c972f97710245f9866c939/config.json). All 93 text blocks use 96 heads. Every fourth block and the final block use gated DSA. The other 69 use KDA. The first block is dense. Later blocks select 16 of 896 routed experts and use both shared experts. The [image input](https://tedyav.github.io/neural-atlas/#kimi-k31/IN:IMG) contains the 27-block MoonViT-V2 encoder and the projection into the text model.
 * **Atlas 10T** is a scale experiment. It has 96 blocks of width 16,384, 64 experts per block, 32,768 hidden features per expert, and two experts selected per token. It makes no claim about an undisclosed model.
 * **Pocket GPT** is a small original decoder. It uses affine LayerNorm, causal multi-head attention, a GELU feedforward network, learned positions, and a shared embedding/output table. See [the implementation](../src/pocket.ts) and the [original attention paper](https://arxiv.org/abs/1706.03762).
 
 ## Counting without allocating the weights
 
-Let `d` be model width, `f` feedforward width, `H` query heads and `K` groups of keys and values. Each head has width `d/H`. Let `b` be 1 for the two GPT-style layouts with biases, otherwise 0.
+For the GPT, Mixtral, Llama and Atlas layouts, let `d` be model width, `f` feedforward width, `H` query heads and `K` groups of keys and values. Each head has width `d/H`. Let `b` be 1 for the two GPT-style layouts with biases, otherwise 0.
 
 | Component | Trainable numbers |
 | --- | ---: |
@@ -39,6 +43,25 @@ Let `d` be model width, `f` feedforward width, `H` query heads and `K` groups of
 
 A block has two normalizations, attention, an optional router and all its feedforward networks. Add the embeddings, one final normalization and any independent output table. The active-size estimate subtracts unused experts. By convention it includes all shared parameters, even though an input lookup reads only selected rows. Mixtral activates about 12.88B of 46.70B parameters. Atlas 10T activates about 368.30B of 9.95T.
 
+### Counting Kimi
+
+[The Kimi dimensions](../src/kimi.ts) include separate projections for compressed features, gates, the sparse index, residual connections and the vision path. To check them, we used Moonshot’s [K2 tensor index](https://huggingface.co/moonshotai/Kimi-K2-Instruct/blob/fd1984e2b7a3350dbf7305fe73a4ede25c14de50/model.safetensors.index.json) and [K3.1 Pro tensor index](https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/c51ef0766d2cef8b78c972f97710245f9866c939/model.safetensors.index.json) to locate a sample of each distinct block type and the input and output tensors. Only JSON metadata and the tensor headers were needed. The [count checks](../tests/kimi.test.ts) use the sum of the logical shapes, counting two values per byte in packed four-bit weights and excluding storage scales and rotary frequency buffers.
+
+| Part | Kimi K2 | Kimi K3.1 Pro |
+| --- | ---: | ---: |
+| Token table | 1,174,405,120 | 1,174,405,120 |
+| Dense first block | 497,500,160 | 1,170,446,592 |
+| Later blocks | 60 × 17,059,365,248 | 68 × 30,228,720,256 plus 24 × 30,024,614,528 |
+| Final stage | 1,174,412,288 | 1,174,426,624 |
+| Vision encoder plus bridge | — | 401,214,464 plus 46,144,512 |
+| **Total** | **1,026,408,232,448** | **2,780,110,363,392** |
+
+In K3.1 Pro a routed expert uses a compressed input of width 3,584. Its three matrices hold `3 × 3,584 × 3,072 = 33,030,144` numbers. A shared expert uses the full width of 7,168 and holds twice as many.
+
+As a cross-check, every block in each index has the same tensor names as its example of that type. Repeating the stored byte counts for those examples and adding the remaining tensors reproduces the indexes’ total sizes exactly. The files hold 1,029,173,256,720 bytes of tensor data for Kimi K2 and 1,561,217,377,280 for Kimi K3.1 Pro, excluding file headers. Quantization changes storage size without changing the number of logical weights.
+
+The overview shows Moonshot’s published active sizes of 32B and 104B. Including the entire input table, the selected and shared text paths sum to 32,861,500,928 and 105,542,546,176 respectively. Excluding that table gives about 31.69B and 104.37B, consistent with the published figures after rounding. The image encoder and bridge stay idle during the text example.
+
 ## What does “Hi!” cost?
 
 The tour assumes a one-token prompt, a two-token reply and cached context. Processing “hello” predicts “Hi”. Processing “Hi” predicts “!”. The example ends there. No extra decoding pass is needed to display the last token.
@@ -47,11 +70,26 @@ In GPT-2 Small, `d = 768` and `f = 3,072`. For one new position with `s` availab
 
 Using `s = 1` and `s = 2` gives **247,119,360 multiplications**. This counts individual products in matrix operations. It excludes additions, nonlinear functions, normalization, sampling, the rest of a real chat prompt and implementation-specific overhead. It is neither a timing estimate nor a hardware instruction count.
 
+For Kimi we count just the text projections, including the selected experts, shared experts, router and vocabulary scores. This leaves out recurrent updates, short convolutions, attention comparisons, cache operations, sparse selection and vision. The tour visits latent attention in K2 block 31 and gated DSA in K3.1 Pro block 48. Both use 512 compressed inputs for the value projection.
+
 ## Geometry and scale
 
 [The atlas](../src/atlas.ts) gives each block a contiguous range of integer addresses. Within a linear matrix one row corresponds to one output unit. Its incoming weights are consecutive, with any bias at the end. A row in an embedding table corresponds to a token or learned position. Display labels count from one. The packing order is internal to this visualization.
 
-At low magnification the drawing samples structure. The two overview styles use the same block coordinates. In constellation view, sparse blocks have one cluster per expert. Other clusters illustrate groups of features. Lines show flow schematically. Neither screen area nor the number of specks represents a literal parameter count.
+The [address](../src/location.ts) `47:04:E:83:227` in Atlas 10T leads to the 227th weight of neuron 83 in expert 4’s Expand matrix in block 47. Short labels on neighboring tiles share the prefix above the map. Select any part of that address to zoom back out. A link stores only a model ID and a path in the URL fragment. It excludes edits to Pocket GPT, prompts and animation state.
+
+| Example segment | Meaning |
+| --- | --- |
+| `IN`, `OUT`, `47` | Input, output or block 47 |
+| `A`, `F` | Entire attention or feedforward panel. Deeper addresses omit this segment. |
+| `04`, `S02`, `H004`, `KV04` | Routed expert, shared expert, head or shared key/value pair |
+| `E`, `G`, `C` | Expand (up projection), gate or contract (down projection) |
+| `Q`, `K`, `V` | Query, key or value projection |
+| `83:227`, `83:b` | Row 83 and input weight 227, or that row’s bias |
+
+At low magnification the drawing samples structure. The two overview styles use the same block coordinates. In constellation view, sparse blocks have up to 64 clusters. Nearby experts share a cluster in larger banks. Other clusters illustrate groups of features. Lines show flow schematically. A sheet’s color marks its position in the model. Local colors distinguish matrix roles. At the deepest level mint and coral encode positive and negative signs.
+
+The thin strip above the block panels splits its exact count by width. Each panel includes its own input normalization. The panels below expand to equal widths for navigation. A separate [area comparison](../src/parts.ts) draws squares with side lengths proportional to the square root of parameter count. Where several heads share keys and values, the head square covers just one query projection. In Atlas 10T an expert has 1,610,612,736 parameters and one query has 2,097,152. The expert square is about 27.7 times wider and 768 times larger by area.
 
 Each sheet turns toward the camera as you zoom. The magnification is the ratio of horizontal layer spacing to its fit-to-screen value. Each model fits independently. The ruler has named stops, with logarithmic interpolation between them. The exact zoom needed to frame one weight varies with the viewport and the matrix.
 

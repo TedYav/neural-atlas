@@ -42,7 +42,7 @@ export function overviewLabels(m: Model, v: View, p: Projection, skin: number, s
         p.project(0, m.layers < 5 ? 0.47 : 0.27, 0.06),
         small ? -20 : -36,
         -h,
-        small || m.layers < 5 ? 'Embedding' : 'Token embedding',
+        m.kimi?.hybrid ? 'Input tables' : small || m.layers < 5 ? 'Embedding' : 'Token embedding',
       )
     if (v.h > 440) {
       const i = v.w < 1380 || m.layers < 5 ? Math.ceil(m.layers * 0.62) : block

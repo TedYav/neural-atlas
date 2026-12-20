@@ -1,6 +1,6 @@
 import { into, isEmbedding, isNorm, sampleWeight, type Path, type Tensor } from './atlas.ts'
 import { clamp, lerp, noise } from './math.ts'
-import { counts, vocabulary, type Model } from './models.ts'
+import { counts, vocabulary, routedAt, tourBlock, type Model } from './models.ts'
 import type { Lens } from './navigate.ts'
 import {
   decoder,
@@ -139,7 +139,7 @@ function read(t: Tensor, address: number, value: number, active?: Result): Readi
   const row = Math.floor((address - t.start) / t.cols)
   const col = (address - t.start) % t.cols
   const bias = t.bias && col === t.cols - 1
-  if (isEmbedding(t.kind) || isNorm(t.kind)) return { value }
+  if (t.kind === 'vector' || isEmbedding(t.kind) || isNorm(t.kind)) return { value }
   const a = active?.trace.get(tensorKey(t))
   const signal = bias ? 1 : a ? a.input[col] : (noise(col + 8867) - 0.5) * 3
   const output = a?.output[row]
@@ -160,7 +160,8 @@ function focusPath(lens: Lens, block: number, mode: Mode, gradients?: Float64Arr
     return [root, attn, part, ...into(value)]
   }
   const head: Path = [root, feed]
-  if (lens.model.experts > 1) head.push(feed.children[2 + expert])
+  if (routedAt(lens.model, block))
+    head.push(feed.children.find((n) => n.role === 'expert' && n.index === expert)!)
   const parts = head.at(-1)!.children
   const linear = parts.find((t) => t.tensor?.kind === 'up')!
   if (!gradients) return head.concat(into(linear))
@@ -202,7 +203,7 @@ export class Experiment {
     this.lab = lab
     this.model = m
     this.sizes = counts(m)
-    this.block = Math.ceil(m.layers / 2)
+    this.block = tourBlock(m)
     this.mode = mode
     this.sampling = mode === 'inference' && !!sample
     this.step = lab.steps
@@ -260,25 +261,41 @@ export class Experiment {
     return this.update === 1 && this.after ? this.after : this.pass.result
   }
 
-  /** Each token takes its own deterministic, illustrative route. */
+  /** Generate only the chosen routes, once per illustrated token and layer. */
+  private routes = new Map<number, number[]>()
   experts(layer: number) {
-    const count = this.model.experts
-    const first = Math.floor(noise(layer * 347 + this.example * 163 + 517) * count)
-    return Array.from(
-      { length: this.model.active },
-      (_, i) => (first + this.token * 3 + i * (count / 2 + 1)) % count,
-    )
+    const m = this.model
+    if (!routedAt(m, layer)) return []
+    const key = this.token * (m.layers + 1) + layer
+    let route = this.routes.get(key)
+    if (!route) {
+      const selected = new Set<number>()
+      let seed = key * 7919 + this.example * 163 + 517
+      while (selected.size < m.active) selected.add(Math.floor(noise(++seed) * m.experts))
+      route = Array.from(selected)
+      this.routes.set(key, route)
+    }
+    return route
   }
   route = (layer: number, i: number) => this.experts(layer).includes(i)
 
   private activeParameter(address: number) {
-    const m = this.model
-    if (m.experts === 1) return true
     const c = this.sizes
-    const local = address - c.embedding
-    if (local < 0 || local >= m.layers * c.layer) return true
-    const inExperts = (local % c.layer) - (c.layer - m.experts * c.expert)
-    return inExperts < 0 || this.route(1 + Math.floor(local / c.layer), Math.floor(inExperts / c.expert))
+    const m = this.model
+    // The hello and training prompts contain no images.
+    if (address >= c.embedding - c.vision && address < c.embedding) return false
+    if (m.experts === 1 || address < c.embedding || address >= c.starts.at(-1)!) return true
+    let lo = 1,
+      hi = m.layers
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (c.starts[mid + 1] <= address) lo = mid + 1
+      else hi = mid
+    }
+    const b = c.blocks[lo - 1]
+    if (!b.routed) return true
+    const firstExpert = c.starts[lo + 1] - m.experts * b.expert
+    return address < firstExpert || this.route(lo, Math.floor((address - firstExpert) / b.expert))
   }
 
   gradient(t: Tensor, i: number) {

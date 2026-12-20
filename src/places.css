@@ -1,0 +1,122 @@
+/* A single address shared by the focused part and its ancestors. */
+#inspector { --depth:var(--accent); padding-top:18px }
+.trail { flex-wrap:nowrap; gap:7px; align-items:center; max-width:100% }
+.trail .model-crumb { font-size:15px; color:#d3deee; padding:3px 12px 3px 6px; border-right:1px solid var(--edge);border-radius:0 }
+.trail .coordinates { display:flex; align-items: flex-start; gap:2px; position:relative }
+.trail .coordinates > span { padding-top:1px; font:16px var(--mono); color:#737f97 }
+.trail .segment { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:40px; padding:0 4px 3px; color:#b4c3dc; border-radius:6px }
+.trail .segment b { font:16px/1.25 var(--mono) }
+.trail .segment small { color:var(--soft); font-size:10px; font-weight:430; line-height:1.2 }
+.trail .segment:last-child, .trail .segment:first-child, .trail .segment:hover { color:var(--depth) }
+.trail .segment:last-child small { color:#e6ebf4 }
+.trail .segment:first-child::before { content:''; position:absolute; left:-2px; top:8px; height:6px; width:6px; border-radius:50%; background:var(--depth);box-shadow:0 0 8px var(--depth) }
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes place-tick { from { color:white; transform:translateY(-2px); text-shadow:0 0 10px var(--depth) } }
+  .segment.tick b { animation:place-tick .32s ease-out }
+}
+.trail #share-place { color:#aebbd1; padding:6px }
+#share-place::after { left:50%; right:auto; transform:translateX(-50%) }
+#place-url { width:100%; font:12px var(--mono); padding:10px 7px; margin:10px 0; border:1px solid var(--edge);border-radius:7px;background:var(--bg) }
+#hint code { font:12px var(--mono); color:#bce8ff; display:block; margin-block:3px }
+#levels button { width:min(72px, 100% / var(--step-count)) }
+#part-scale {
+  position:absolute; pointer-events:auto;
+  left:50%; bottom:16px; transform:translateX(-50%);
+  display:flex; align-items:center; gap:22px;
+  padding:10px 16px;
+  border-radius:14px;
+  border:1px solid #ffffff24;
+  background:#0b111df5;
+  box-shadow:0 6px 30px #03050c73;
+  backdrop-filter:blur(14px);
+  white-space:nowrap;
+}
+#part-scale:hover { border-color:var(--depth) }
+.part { display:flex;align-items:center;gap:10px;text-align:left;color:#c6d3e7;font-weight:460;font-size:12px }
+.part b { color:var(--part);font:13px var(--mono);display:block }
+.part i,.part-plot i { display:block; width:calc(38px * var(--side));aspect-ratio:1;background:var(--part);box-shadow:0 0 10px color-mix(in srgb,var(--part),transparent 72%) }
+#part-scale strong { font-size:18px;letter-spacing:-.4px;font-weight:540 }
+#part-scale svg { color:var(--soft);width:15px;margin-left:-12px }
+#modal:has(.part-dialog) { width:min(560px,100vw - 28px) }
+.part-dialog .layouts button[aria-pressed="true"] { background:#143137; box-shadow:inset 0 0 0 1px #76efda47 }
+#part-graph { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px; margin:20px 0 18px }
+.part-column { display:flex;flex-direction:column;text-align:center;align-items:center;gap:2px;font-size:12px }
+.part-column strong { color:#f3f6fb;font-weight:550;font-size:14px }
+.part-column b { color:var(--part);font:14px var(--mono) }
+.part-column span { font-size:12px }
+.part-plot {
+  width:100%;aspect-ratio:1.1;display:grid;place-items:center;
+  background-color:#080e1a;
+  background-image:linear-gradient(#ffffff09 1px,transparent 1px),linear-gradient(90deg,#ffffff09 1px,transparent 1px);
+  background-size:10% 11%; border:1px solid var(--edge);border-radius:11px;margin-bottom:10px;
+}
+.part-plot i { width:calc(76% * var(--side)); background:linear-gradient(145deg,var(--part),color-mix(in srgb,var(--part) 50%,#0f1730)); box-shadow:0 0 13px color-mix(in srgb,var(--part),transparent 71%) }
+#modal .ratio-explainer { font-size:17px; font-weight:520; color:white; line-height:1.35 }
+#modal .basis { font-size:13px }
+@media(max-width:980px) {
+  #inspector { padding-top:12px }
+  #inspector:has(#part-scale:not([hidden])) #in-frame { display:none }
+}
+@media(max-width:750px) {
+  #inspector { padding-top:10px }
+  #part-scale { padding:7px 10px;bottom:8px;gap:14px;max-width:calc(100% - 10px);border-radius:11px }
+  .part { gap:6px; font-size:10.5px }
+  .part b { font-size:11px }
+  .part i { width:calc(29px * var(--side)) }
+  #part-scale svg { margin-left:-10px }
+  #part-scale strong {font-size:15px}
+  .trail { flex-wrap:wrap;gap:4px 5px }
+  .trail .model-crumb { font-size:12px }
+  .trail .segment { min-width:30px;padding-inline:2px;gap:0 }
+  .trail .coordinates { gap:0 }
+  .trail .segment small {font-size:9px}
+  .trail .segment b,.trail .coordinates > span { font-size:13px }
+  .trail .segment:first-child::before { width:4px;height:4px;top:6px }
+  #share-place::after { display:none }
+  .trail #share-place { min-width:30px;min-height:30px }
+  #levels button {width:min(55px, 100% / var(--step-count))}
+  .part-column strong,.part-column b { font-size:12px }
+  .part-dialog .layouts button {font-size:12px}
+}
+@media(max-width:500px) {
+  .trail { width:100%;gap:0 4px }
+  .trail .model-crumb { padding-block:0 }
+  .trail .coordinates { margin-left:5px }
+  .trail:has(.segment:nth-of-type(3)) .coordinates { order:1;flex-basis:100% }
+  .trail:has(.segment:nth-of-type(3)) .model-crumb { border:0;padding-right:2px }
+  .trail .segment small { white-space:nowrap; max-width:84px;text-overflow:ellipsis;overflow:hidden }
+  #inspector { background:linear-gradient(#060911fe 0,#060911fb 82px,#06091100 106px) }
+  #inspector:has(.segment:nth-of-type(3)) { background:linear-gradient(#060911fe 0,#060911f5 104px,#06091100 136px) }
+  .subject { font-size:11.5px;line-height:1.4 }
+  .trail:has(.segment:nth-of-type(3)) + #in-frame + .subject { margin-top:3px }
+}
+@media(max-width:370px) {
+  .trail .segment { min-width:25px }
+  .trail .segment small { font-size:8px }
+  .trail:has(.segment:nth-of-type(5)) .segment small { max-width:56px }
+  .trail .segment b { font-size:12px }
+  #levels button {font-size:10px}
+  .part-dialog .layouts button {font-size:11px}
+  .part-column b { font-size:10px }
+  .part-column strong{font-size:11px}
+  #part-scale { gap:10px }
+}
+@media(max-height:630px) and (max-width:500px) {
+  #inspector { padding-top:5px }
+  .trail:has(.segment:nth-of-type(3)) + #in-frame + .subject { font-size:11px }
+  .subject { margin-top:3px }
+  #modal:has(.part-dialog) { padding:17px 15px;max-height:94dvh }
+  #modal .part-dialog h2 { font-size:18px; margin-block-start:22px;margin-right:0 }
+  #part-graph { margin:12px 0 }
+  #modal .part-dialog .ratio-explainer {font-size:14px}
+  #modal .part-dialog .basis {font-size:12px; line-height:1.4}
+}
+@media(max-height:510px) {
+  #inspector { padding-top:3px; background:linear-gradient(#060911fb,#060911e8 30px,#06091100 54px) }
+  #inspector:has(#part-scale:not([hidden])) #in-frame {display:none}
+  #part-scale { right:13px;left:auto; transform:none; bottom:6px; padding:4px 9px; gap:12px }
+  #part-scale .part { font-size:10px;gap:5px }
+  #part-scale .part b { font-size:10px }
+  #part-scale .part i {width:calc(23px * var(--side))}
+  #part-scale strong{font-size:13px}
+}

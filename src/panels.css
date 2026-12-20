@@ -30,8 +30,8 @@
   justify-content: flex-start;
   gap: 10px;
 }
-.popover button:hover { background: #ffffff0a }
-.popover button[aria-pressed="true"] { background: #76efda0e; color: var(--accent) }
+.popover button:hover, .layouts button:hover { background: #ffffff0a }
+.popover button[aria-pressed="true"], .layouts button[aria-pressed="true"] { background: #76efda0e; color: var(--accent) }
 .popover b { font-weight: 550; display: block }
 .popover small { font-size: 11.5px; color: var(--soft) }
 .popover .model-count { font: 12px var(--mono); margin-left: auto }
@@ -308,3 +308,20 @@
 #size-info:hover { text-decoration:underline; text-underline-offset:3px }
 #discs { cursor:ew-resize }
 #countdown { font-variant-numeric:tabular-nums }
+#model-list { background: #0e1421; scrollbar-width: thin }
+#model-list > button { padding-block: 10px }
+#model-list small { display: block; line-height: 1.5 }
+#model-list .model-count { font-variant-numeric: tabular-nums }
+@media (max-height: 800px) {
+  #model-list > button { padding-block: 7px }
+  #model-list { max-height: calc(100% - var(--top) - 104px) }
+}
+@media (max-width: 550px) {
+  #model-list { max-height: calc(100% - var(--top) - 74px); padding: 6px }
+  #model-list > button { padding: 7px 8px; gap: 6px }
+  #model-list small { font-size: 10.5px }
+  #model-list .model-count { font-size: 11px }
+}
+@media (max-height: 510px) {
+  #model-list { max-height: calc(100% - 58px) }
+}
