@@ -5,6 +5,8 @@ import { plateLimit, type Lens } from '../navigate.ts'
 import { FACE, type View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
 import { constellation, sparks } from './constellation.ts'
+import { Wiring } from './wiring.ts'
+import { starfield, starlight } from './starfield.ts'
 import { contextDiagram } from './context.ts'
 import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
@@ -22,8 +24,10 @@ export function detailOpacity(lens: Lens) {
 }
 
 export class Scene {
+  private wiring?: Wiring
   private crystals = new Crystals()
   private paths: ReturnType<typeof constellation> = []
+  private bands: ReturnType<typeof starfield> = []
   sky: Pen
   network: Pen
   flow: Pen
@@ -64,11 +68,13 @@ export class Scene {
     ctx.clearRect(0, 0, v.w, v.h)
     if (t < 1) {
       ctx.globalAlpha = 1 - t * t
-      if (state.constellation) this.paths = constellation(ctx, lens, state, quick)
+      if (state.layout === 'starfield') this.bands = starfield(ctx, lens, p, state, quick)
+      else if (state.layout === 'stars') this.paths = constellation(ctx, lens, state, quick)
       else overview(ctx, v, m, p, state.skin, quick, this.crystals)
       ctx.globalAlpha = 1
     }
-    if (t > 0) details(ctx, lens, state, t, quick)
+    this.wiring = state.layout === 'starfield' && t > 0 ? new Wiring() : undefined
+    if (t > 0) details(ctx, lens, state, t, quick, this.wiring)
   }
 
   animate(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
@@ -78,14 +84,18 @@ export class Scene {
     const t = detailOpacity(lens)
     if (t < 1) {
       ctx.globalAlpha = 1 - t
-      if (state.constellation) sparks(ctx, lens, state, this.paths, seconds, motion)
-      else energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
-      if (motion) wave(ctx, lens, state, motion, seconds)
+      if (state.layout === 'starfield') starlight(ctx, lens, p, this.bands, seconds, state.labels, motion)
+      else {
+        if (state.layout === 'stars') sparks(ctx, lens, state, this.paths, seconds, motion)
+        else energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
+        if (motion) wave(ctx, lens, state, motion, seconds)
+      }
       ctx.globalAlpha = 1
     }
     if (t > 0) {
       ctx.globalAlpha = t
-      this.inner(lens, state, seconds, motion)
+      if (this.wiring) this.wiring.animate(ctx, lens, seconds, motion)
+      else this.inner(lens, state, seconds, motion)
       contextDiagram(ctx, lens, state, seconds)
       contribution(ctx, lens, state, seconds, motion)
       ctx.globalAlpha = 1
@@ -97,7 +107,7 @@ export class Scene {
         motion?.reverse ? [255, 104, 151] : undefined,
         lens.flight?.auto && lens.flight.pause !== undefined ? lens.flight.pause * 0.001 : seconds,
       )
-    if (state.highlight) outline(ctx, lens, state.highlight, state.skin)
+    if (state.highlight) outline(ctx, lens, state.highlight, state.skin, state.layout === 'starfield')
   }
 
   private inner(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
@@ -135,7 +145,7 @@ export class Scene {
   }
 }
 
-function outline(ctx: Pen, lens: Lens, r: Region, skin: number) {
+function outline(ctx: Pen, lens: Lens, r: Region, skin: number, stars: boolean) {
   const p = lens.p
   const face = p.plate(r.plate)
   const b = screen(face, r.box)
@@ -144,6 +154,11 @@ function outline(ctx: Pen, lens: Lens, r: Region, skin: number) {
   ctx.save()
   const slope = face.skew / face.w
   ctx.transform(1, slope, 0, 1, 0, -(face.x + face.w / 2) * slope)
+  if (stars && r.role !== 'weight') {
+    glow(ctx, b.x + b.w * 0.5, b.y + b.h * 0.5, Math.max(15, b.w * 0.76), Math.max(15, b.h * 0.77), c, 0.34)
+    ctx.restore()
+    return
+  }
   ctx.lineWidth = 1.2
   ctx.strokeStyle = ink([236, 248, 255], 0.76)
   ctx.fillStyle = ink(c, 0.135)

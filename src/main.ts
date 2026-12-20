@@ -13,7 +13,7 @@ import { compare } from './compare.ts'
 import { home } from './view.ts'
 import { Scene, targetAt } from './draw/scene.ts'
 import { space } from './draw/overview.ts'
-import type { Contents } from './draw/details.ts'
+import type { Contents, Layout } from './draw/details.ts'
 import { helpContent, modelInfo } from './guide.ts'
 import { displayMenu, el, Hud } from './hud.ts'
 import { addIcons, icon } from './icons.ts'
@@ -61,7 +61,9 @@ let placeTimer = 0
 let timeline: Timeline | undefined
 const state: Contents = {
   skin: 0,
-  constellation: false,
+  layout: 'sheets',
+  playback: false,
+  token: 0,
   labels: true,
   value: lab.value,
   inspect: lab.inspect,
@@ -93,6 +95,7 @@ function frame(now: number) {
       const update = e.update
       if (!modal.open && !menu) timeline.advance(dt)
       if (e.token !== token || e.update !== update) dirty = true
+      state.token = e.token
       if (timeline.follow) {
         const c = timeline.camera(lens)
         tracking = timeline.playing && c.zoom !== lens.cam.zoom
@@ -421,6 +424,8 @@ function start(mode: Mode, sample = false) {
   if (sample) timeline.seek(12.3)
   timeline.speed = speed
   timeline.follow = following ?? (timeline.follow && !reduced.matches)
+  state.playback = true
+  state.activeParameter = e.activeParameter
   state.value = e.value
   state.inspect = e.inspect
   state.attention = e.attention
@@ -448,6 +453,8 @@ function leave() {
   state.value = lab.value
   state.inspect = lab.inspect
   state.attention = lab.attention
+  state.playback = false
+  state.activeParameter = undefined
   state.route = undefined
   state.routes = undefined
   lens = new Lens(lab.model, measure())
@@ -492,6 +499,18 @@ canvas.addEventListener(
 el('brand').onclick = () => (timeline || cinema ? leave() : go(0))
 el('hello').onclick = () => start('hello')
 el('model').onclick = (e) => popover('model-list', e.detail === 0)
+let previousLayout: Layout = 'sheets'
+function changeLayout(layout: Layout) {
+  hover()
+  if (layout !== 'starfield') previousLayout = layout
+  state.layout = layout
+  el('starfield').setAttribute('aria-pressed', String(layout === 'starfield'))
+  redraw()
+}
+function toggleStarfield() {
+  changeLayout(state.layout === 'starfield' ? previousLayout : 'starfield')
+}
+el('starfield').onclick = toggleStarfield
 el('display').onclick = (e) => popover('settings', e.detail === 0)
 el('help').onclick = () => openInfo(false)
 el('about').onclick = () => openInfo(true)
@@ -584,7 +603,7 @@ document.addEventListener('click', (e) => {
   if (model !== undefined) setModel(models.find((m) => m.id === model)!)
   if (button.classList.contains('about')) openInfo(true)
   if (button.closest('#settings')) {
-    if (layout !== undefined) state.constellation = layout === 'stars'
+    if (layout === 'sheets' || layout === 'stars' || layout === 'starfield') changeLayout(layout)
     if (skin !== undefined) {
       state.skin = +skin
       space(scene.sky, lens.view, state.skin)
@@ -702,6 +721,7 @@ document.addEventListener('keydown', (e) => {
   if (key === '0' || key === 'home') go(0)
   else if (key === '+' || key === '=') nudge(2)
   else if (key === '-') nudge(0.5)
+  else if (key === 's' && !e.repeat) toggleStarfield()
   else if (key === 'f') void fullscreen()
   else if (key === 'c' && !cinema) compare(modal, lens, state)
   else if (key === 'z' && !timeline && !cinema) autoZoom()

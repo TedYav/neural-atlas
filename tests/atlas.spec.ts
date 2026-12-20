@@ -602,3 +602,71 @@ test('a short landscape player keeps the bottom of the model menu reachable', as
   await page.locator('#compare').click()
   await expect(page.locator('#discs')).toBeVisible()
 })
+
+// Sample the actual layers separately so a change in the HUD cannot pass
+// a rendering check. No reference screenshot or device fonts required.
+async function pixels(page: Page, id: string) {
+  await frame(page)
+  return page.locator(id).evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas
+    const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
+    let hash = 0,
+      bright = 0,
+      red = 0,
+      green = 0
+    for (let i = 0; i < data.length; i += 28) {
+      hash = Math.imul(hash, 31) + data[i] + 2 * data[i + 1] + 3 * data[i + 2] + data[i + 3]
+      if (data[i + 3] > 100) {
+        bright++
+        red += data[i]
+        green += data[i + 1]
+      }
+    }
+    return { hash, bright, red, green }
+  })
+}
+
+test('Starfield changes the rendering at model, expert and neuron scales without changing the address', async ({
+  page,
+}) => {
+  for (const address of ['', '/47:04', '/47:04:E:83']) {
+    await page.goto(pageURL + '#giant' + address)
+    await page.mouse.move(10, 10)
+    await page.evaluate(() => document.fonts.ready)
+    const trail = page.locator('.trail')
+    const before = await pixels(page, '#network')
+    await page.locator('#starfield').click()
+    await expect(page.locator('#starfield')).toHaveAttribute('aria-pressed', 'true')
+    const after = await pixels(page, '#network')
+    expect(after.hash).not.toBe(before.hash)
+    expect(after.bright).toBeGreaterThan(30)
+    if (address) await expect(trail).toHaveAttribute('data-address', address.slice(1))
+    await page.keyboard.press('s')
+    expect((await pixels(page, '#network')).hash).toBe(before.hash)
+  }
+})
+
+test('paused Starfield playback keeps the same paths on rewind and reverses color during backprop', async ({
+  page,
+}) => {
+  await choose(page, 'mixtral')
+  await page.keyboard.press('s')
+  await page.locator('button[data-mode=inference]').click()
+  await page.locator('#play-toggle').click()
+  await seek(page, 8.3)
+  const a = await pixels(page, '#network')
+  const pulse = await pixels(page, '#flow')
+  expect(pulse.green).toBeGreaterThan(pulse.red)
+  await seek(page, 19.5)
+  expect((await pixels(page, '#network')).hash).not.toBe(a.hash)
+  await seek(page, 8.3)
+  expect(await pixels(page, '#flow')).toEqual(pulse)
+  expect(await pixels(page, '#network')).toEqual(a)
+  await page.locator('button[data-mode=training]').click()
+  await page.locator('#play-toggle').click()
+  await seek(page, 11)
+  const backward = await pixels(page, '#flow')
+  expect(backward.red).toBeGreaterThan(backward.green)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#starfield')).toHaveAttribute('aria-pressed', 'true')
+})

@@ -152,6 +152,7 @@ export function modelInfo(m: Model) {
             : 'The dimensions are hypothetical. ') +
           'Scalar values are generated from stable addresses. Routes, signals and predictions are illustrations. No trained checkpoint is loaded.'
     }</p>
+    <p>${m.data === 'live' ? 'In Starfield, the 24 stars in each block brighten with the size of the feedforward activations for the last token on the last visit.' : m.experts > 1 ? 'In Starfield, a routed star represents ' + (m.experts > 64 ? 'a group of ' + m.experts / 64 + ' experts. It lights up if any one of them runs. Zoom in to see the individual routes.' : 'one expert. Watch which ones the router chooses for each token.') : 'In Starfield each block contains a sample of features. Their brightness illustrates activity for one token.'}</p>
     <p>Sheets show successive stages. Spacing favors readability. Dots and strands stand for groups until you reach individual numbers. The zoom factor measures horizontal magnification relative to the whole map. Once a sheet faces you, the frame count includes each parameter whose center lies inside the canvas, even behind the controls.</p>
     ${m.sources.length ? `<h3>Sources</h3>${m.sources.map(([title, url]) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ${icon('link')}</a>`).join('')}` : ''}`
 }
@@ -166,6 +167,7 @@ export function helpContent() {
     <div><dt>Zoom in or out</dt><dd>+ / −</dd></div>
     <div><dt>Jump or slide between scales</dt><dd>Bottom ruler</dd></div>
     <div><dt>Return to the model</dt><dd>0</dd></div>
+    <div><dt>Toggle Starfield</dt><dd>S</dd></div>
     <div><dt>Compare model sizes</dt><dd>C</dd></div>
     <div><dt>Auto zoom in or back out</dt><dd>Z</dd></div>
     <div><dt>Presentation mode</dt><dd>P</dd></div>
@@ -175,6 +177,7 @@ export function helpContent() {
     </dl>
     <h3>What am I seeing?</h3>
     <p>Parameters are the numbers the model learns. During inference they stay fixed as the moving signal changes. During training the model adjusts them to reduce errors.</p>
+    <p>In Starfield, sparks follow a sample of the connections. Mint traces a token through the model. Pink travels backward during training, then gold marks the update. In a mixture of experts, dim paths lead to experts the token skips.</p>
     <p>A head is one way to gather context. A matrix is a table of numbers. Zoom into one row to see how a single neuron combines its inputs.</p>
     <h3>Where am I?</h3>
     <p>The color of each sheet follows you into the block. In Atlas 10T, <code>47:04:E:83:227</code> means block 47, expert 4, Expand, neuron 83, weight 227. Tap any segment to go back to it. The link icon copies a shortcut to this location. Edits to Pocket GPT stay in your tab.</p>

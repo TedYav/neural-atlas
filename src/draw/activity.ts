@@ -140,7 +140,7 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
 }
 
 /** A loop on the little model shows repeated visits to the same plates. */
-function loopback(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
+export function loopback(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
   const start = p.project(lens.model.layers, 0.5, 0.5)
   const end = p.project(1, 0.5, 0.5)
   const bottom = Math.max(start.y, end.y) + p.height * 0.64 + Math.min(35, lens.view.h * 0.05)
@@ -176,7 +176,7 @@ export function wave(ctx: Pen, lens: Lens, state: Contents, s: Signal, seconds: 
   ctx.save()
   ctx.fillStyle = 'rgba(2,5,14,.26)'
   ctx.fillRect(0, 0, w, h)
-  if (state.route && m.experts > 1 && !state.constellation) neighborhoods(ctx, lens, p, s, state)
+  if (state.route && m.experts > 1 && state.layout === 'sheets') neighborhoods(ctx, lens, p, s, state)
   if (s.cache) cache(ctx, lens, p, s)
   if (s.loops > 1) loopback(ctx, lens, p, s)
   if (s.returning !== undefined || s.pulse < 0) {
@@ -269,6 +269,7 @@ export function contribution(ctx: Pen, lens: Lens, state: Contents, sec: number,
   const { p, view } = lens
   if (p.width < view.w * 1.2) return
   const point = state.highlight?.role === 'weight' ? state.highlight : lens.last.node!
+  if (state.activeParameter && !state.activeParameter(point.start)) return
   const t = point.tensor!
   const b = point.box
   const value = state.value(t, point.start)

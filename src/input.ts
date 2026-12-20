@@ -16,6 +16,7 @@ const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) /
 export class Gestures {
   private h: Handlers
   private amount = 0
+  private dragging = false
   private at = { x: 0, y: 0 }
   private lastTime = 0
   private previous = 0
@@ -51,6 +52,7 @@ export class Gestures {
       }
       if (origin && distance(pos, origin) > 4) moved = true
       if (!moved) return
+      this.dragging = true
       if (fingers.size === 1) {
         h.pan(pos.x - last.x, pos.y - last.y)
       } else if (fingers.size === 2) {
@@ -66,7 +68,13 @@ export class Gestures {
     const release = (e: PointerEvent) => {
       const tapped = fingers.has(e.pointerId) && !moved && e.type === 'pointerup'
       fingers.delete(e.pointerId)
-      if (!fingers.size) origin = undefined
+      if (!fingers.size) {
+        origin = undefined
+        if (this.dragging) {
+          this.dragging = false
+          h.requestFrame()
+        }
+      }
       if (tapped) h.tap(local(e))
     }
     canvas.addEventListener('pointerup', release)
@@ -111,7 +119,7 @@ export class Gestures {
     })
   }
   get active() {
-    return this.amount !== 0
+    return this.dragging || this.amount !== 0
   }
   clear() {
     this.amount = 0

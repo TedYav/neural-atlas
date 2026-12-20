@@ -32,7 +32,16 @@ export const share = (n: number, total: number) => {
 
 /** Give counts priority over secondary dimensions, adapting to what fits.
  * When there is only space for an index, its parent shows the shared size. */
-function label(ctx: Pen, r: Rect, tone: RGB, names: string[], metrics: string[], size: number, mid: number) {
+function label(
+  ctx: Pen,
+  r: Rect,
+  tone: RGB,
+  names: string[],
+  metrics: string[],
+  size: number,
+  mid: number,
+  halo = false,
+) {
   if (size < 8 || r.w < 18 || r.h < 11) return
   const pad = clamp(r.w * 0.036, r.w < 90 ? 2 : 4, 24)
   const gap = r.w < 90 ? 3 : 8
@@ -58,18 +67,25 @@ function label(ctx: Pen, r: Rect, tone: RGB, names: string[], metrics: string[],
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   ctx.fillStyle = ink(tint(tone, 0.76))
+  if (halo) {
+    ctx.lineWidth = 3
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = '#090d1de6'
+    ctx.strokeText(title, r.x + pad, mid)
+  }
   ctx.fillText(title, r.x + pad, mid)
   if (metric) {
     ctx.font = mono
     ctx.fillStyle = ink(tint(tone, 0.39))
     ctx.textAlign = 'right'
+    if (halo) ctx.strokeText(metric, r.x + r.w - pad, mid)
     ctx.fillText(metric, r.x + r.w - pad, mid)
   }
 }
 
 /** Width is literal parameter share. The soft fans below explain why the
  * two panels are expanded to useful interactive sizes in the diagram. */
-export function sheetCaption(ctx: Pen, r: Rect, node: Region, c: RGB, skin: number) {
+export function sheetCaption(ctx: Pen, r: Rect, node: Region, c: RGB, skin: number, stars = false) {
   const layer = node.role === 'layer'
   if (r.h < 140 || r.w < 80) return
   const text =
@@ -101,6 +117,7 @@ export function sheetCaption(ctx: Pen, r: Rect, node: Region, c: RGB, skin: numb
     const tone = panelColor(c, skin, i === 1)
     ctx.fillStyle = ink(tone, 0.91)
     ctx.fillRect(start, y, finish - start, height)
+    if (stars) continue
     const dy = y + height
     const fade = ctx.createLinearGradient(0, dy, 0, end)
     fade.addColorStop(0, ink(tone, 0.3))
@@ -193,7 +210,7 @@ export function groupCaption(ctx: Pen, r: Rect, node: Region, c: RGB, m: Model) 
   }
 }
 
-export function matrixCaption(ctx: Pen, r: Rect, node: Region, c: RGB, top: number) {
+export function matrixCaption(ctx: Pen, r: Rect, node: Region, c: RGB, top: number, stars = false) {
   if (r.w < 30 || r.h < 14) return
   const t = node.tensor!
   const code = leaf(node)
@@ -212,9 +229,9 @@ export function matrixCaption(ctx: Pen, r: Rect, node: Region, c: RGB, top: numb
   const strip = Math.min(r.h, size + 7)
   const overlaid = inline || band < strip
   const y = r.y + (overlaid ? strip : band) * 0.5
-  if (overlaid) {
+  if (overlaid && !stars) {
     ctx.fillStyle = 'rgba(5,11,21,.84)'
     ctx.fillRect(r.x + 1, r.y + 1, width - 2, strip - 2)
   }
-  label(ctx, r, c, titles, metrics, size, y)
+  label(ctx, r, c, titles, metrics, size, y, stars && overlaid)
 }

@@ -284,7 +284,13 @@ export function projectionWork(m: Model, prefix: number, loops = 1) {
       (n, t) => n + (t.kind === 'map' ? t.rows * t.cols : 0),
       0,
     )
-    total += qkvo + experts + b.router + 3 * b.shared * b.hidden * d + extra + (m.kimi ? 0 : 2 * heads * a.qRows * prefix)
+    total +=
+      qkvo +
+      experts +
+      b.router +
+      3 * b.shared * b.hidden * d +
+      extra +
+      (m.kimi ? 0 : 2 * heads * a.qRows * prefix)
   }
   return (
     total * loops +

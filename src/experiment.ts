@@ -279,7 +279,7 @@ export class Experiment {
   }
   route = (layer: number, i: number) => this.experts(layer).includes(i)
 
-  private activeParameter(address: number) {
+  activeParameter = (address: number) => {
     const c = this.sizes
     const m = this.model
     // The hello and training prompts contain no images.
