@@ -1,6 +1,7 @@
 import { clamp, type Point } from './math.ts'
 
 interface Handlers {
+  suspended?(): boolean
   stopMotion(): void
   zoom(factor: number, at: Point): void
   pan(dx: number, dy: number): void
@@ -32,7 +33,7 @@ export class Gestures {
     let origin: Point | undefined
     let moved = false
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return
+      if (e.button !== 0 || h.suspended?.()) return
       this.clear()
       h.stopMotion()
       h.hover()
@@ -45,6 +46,7 @@ export class Gestures {
       fingers.set(e.pointerId, pt)
     })
     canvas.addEventListener('pointermove', (e) => {
+      if (h.suspended?.()) return
       const pos = local(e)
       const last = fingers.get(e.pointerId)
       if (!last) {
@@ -88,6 +90,7 @@ export class Gestures {
       'wheel',
       (e) => {
         e.preventDefault()
+        if (h.suspended?.()) return
         h.stopMotion()
         h.hover()
         this.at = local(e)
@@ -113,7 +116,7 @@ export class Gestures {
     })
     canvas.addEventListener('gesturechange', (e) => {
       e.preventDefault()
-      if (fingers.size >= 2) return
+      if (fingers.size >= 2 || h.suspended?.()) return
       const event = e as MouseEvent & { scale: number }
       this.clear()
       h.stopMotion()

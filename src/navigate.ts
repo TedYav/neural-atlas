@@ -221,7 +221,15 @@ export class Lens {
 
   private bounded(cam: Camera) {
     const limit = this.model.layers + 1
-    return { x: clamp(cam.x, -FACE / 2, limit + FACE / 2), y: clamp(cam.y, -0.5, 0.5), zoom: cam.zoom }
+    // A point near the edge of a reversed 3D view can only stay under
+    // the pointer if the camera center temporarily lies beyond the model.
+    // Let it move back in continuously. A hard clamp on the first flat
+    // frame would move the target by several blocks in one tick.
+    return {
+      x: clamp(cam.x, Math.min(this.cam.x, -FACE / 2), Math.max(this.cam.x, limit + FACE / 2)),
+      y: clamp(cam.y, Math.min(this.cam.y, -0.5), Math.max(this.cam.y, 0.5)),
+      zoom: cam.zoom,
+    }
   }
 
   /** Keep the chosen sheet under the pointer. When the pointer falls on a label

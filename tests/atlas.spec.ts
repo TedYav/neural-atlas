@@ -911,3 +911,57 @@ test('select a routed expert or a live neuron by its star in 3D', async ({ page 
     } else await expect(page.locator('.trail')).toHaveAttribute('data-address', address)
   }
 })
+
+test('a reversed edge stays under the wheel through alignment and deep zoom', async ({ page }) => {
+  await page.goto(pageURL + '#mixtral?view=starfield&orbit=180,0')
+  await expect(page.locator('#orbit-tools')).toBeVisible()
+  const trail = page.locator('.trail')
+  await page.mouse.move(1080, 460)
+  await expect(page.locator('#hint')).toContainText('02:')
+  for (const wheel of [-220, -185, -360]) {
+    await page.mouse.wheel(0, wheel)
+    // Wheel motion eases for up to 250ms after each input.
+    await page.waitForTimeout(330)
+    expect(await trail.getAttribute('data-address')).toMatch(/^02($|:)/)
+  }
+  await page.keyboard.press('0')
+  await expect(page.locator('#orbit-tools')).toBeVisible()
+  await page.mouse.move(1290, 410)
+  await page.mouse.wheel(0, -430)
+  await page.waitForTimeout(330)
+  expect(await trail.getAttribute('data-address')).toMatch(/^IN($|:)/)
+})
+
+test('scroll and navigation shortcuts cannot knock a presentation off its follow camera', async ({
+  page,
+}) => {
+  await page.goto(pageURL + '#mixtral?view=starfield&orbit=42,-8')
+  await page.locator('#hello').click()
+  await page.locator('#play-toggle').click()
+  await page.locator('#follow').click()
+  await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('p')
+  await expect(page.locator('#playback')).toBeHidden()
+  await page.mouse.move(690, 410)
+  await page.mouse.wheel(0, -120)
+  await page.mouse.wheel(-80, 0)
+  for (const key of ['=', '0', 'ArrowUp', '?']) await page.keyboard.press(key)
+  await expect(page.locator('#modal')).toBeHidden()
+  await page.keyboard.press('p')
+  await expect(page.locator('#follow')).toHaveAttribute('aria-pressed', 'true')
+  await seek(page, 32)
+  await expect(page.locator('#run-scale')).not.toHaveText('1.0×')
+})
+
+test('turning 3D on inside a tiny model finishes the pullback before tilting', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(pageURL + '#pocket/01?view=starfield')
+  await expect(page.locator('.trail')).toHaveAttribute('data-address', '01')
+  await page.locator('#orbit').click()
+  await expect(page.locator('#orbit-tools')).toBeVisible()
+  await expect(page.locator('#readout')).toHaveText('1.0×')
+  await expect(page).toHaveURL(pageURL + '#pocket?view=starfield&orbit=42,-8')
+  await page.locator('#levels button').last().click()
+  await expect(page.locator('.equation-card')).toBeVisible()
+  await expect(page.locator('#orbit-tools')).toBeHidden()
+})

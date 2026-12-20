@@ -33,7 +33,9 @@ function film(ctx: Pen, p: Plate, c: RGB, seed: number, detail: boolean, end: bo
   const center = onPlate(p, 0.5, 0.5)
   const bright = tint(c, 0.45)
   const dim = blend(c, [4, 9, 22], 0.66)
-  glow(ctx, center.x, center.y, w * 1.55, h * 0.84, c, 0.11)
+  // The sprite is transparent at its boundary even when a crystal turns
+  // broadside and its texture has a narrow margin in the cache.
+  glow(ctx, center.x, center.y, center.x, center.y, c, 0.11)
   ctx.save()
   ctx.translate(p.x, p.y - p.skew / 2)
   ctx.transform(1, p.skew / w, 0, 1, 0, 0)

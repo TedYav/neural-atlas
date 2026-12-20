@@ -23,8 +23,8 @@ import { exampleWeight, openTrial } from './weight-lab.ts'
 import { gpt, models, pocket, type Model } from './models.ts'
 import { showParts } from './parts.ts'
 import { aim, appearanceOf, placeHash } from './location.ts'
-import { Lens, interpolate, panCamera } from './navigate.ts'
-import { Orbit, orbitView, faceOn, orbitLimit } from './orbit.ts'
+import { Lens, interpolate, type Flight } from './navigate.ts'
+import { Orbit, zoomAnchor, faceOn, orbitLimit } from './orbit.ts'
 
 addIcons()
 const stage = el('stage')
@@ -38,7 +38,8 @@ const measure = () => ({
   playback: el('app').classList.contains('playing') && !el('app').classList.contains('cinema'),
 })
 const orbit = new Orbit()
-let anchor: { index: number; u: number; v: number; z?: number } | undefined
+let enterOrbitAfter: Flight | undefined
+let anchor: ReturnType<typeof zoomAnchor> | undefined
 let lens = new Lens(gpt, measure())
 let scene = new Scene(lens.view, 0)
 const labs = new Map<Model, Lab>()
@@ -85,7 +86,12 @@ function redraw() {
 function frame(now: number) {
   nowRequest = 0
   gestures.tick(now)
-  if (lens.tick(now)) dirty = true
+  const entering = enterOrbitAfter && enterOrbitAfter === lens.flight
+  if (lens.tick(now)) {
+    dirty = true
+    if (entering && !lens.flight) orbit.set(true, now, reduced.matches)
+  }
+  if (enterOrbitAfter !== lens.flight) enterOrbitAfter = undefined
   const flight = !!lens.flight && lens.flight.pause === undefined
   const dt = last ? clamp((now - last) / 1000, 0, 0.5) : 0
   const turning = orbit.moving && (!orbit.spinning || (lens.cam.zoom <= orbitLimit && !menu && !modal.open))
@@ -125,6 +131,7 @@ function frame(now: number) {
       }
     }
     if (turning && orbit.tick(now, dt)) dirty = true
+    if ((tracking || turning) && state.highlight) hover()
     state.orbit = orbit.pose
     const content = cinema && state.layout === 'starfield' ? { ...state, labels: false } : state
     const active = gestures.active || flight || tracking || scrubbing || turning
@@ -245,7 +252,12 @@ function openInfo(about: boolean) {
 
 function hover(pos?: Point) {
   const hit =
-    pos && !menu && !cinema && !(canRotate() && orbit.moving) && !lens.flight
+    pos &&
+    !menu &&
+    !cinema &&
+    !(canRotate() && orbit.moving) &&
+    !lens.flight &&
+    !(timeline?.playing && timeline.follow)
       ? scene.target(lens, state, pos)
       : undefined
   canvas.style.cursor = hit ? 'pointer' : ''
@@ -278,12 +290,15 @@ function toggleOrbit() {
     redraw()
     return
   }
-  if (!orbit.enabled) orbit.set(true, performance.now(), reduced.matches)
+  // If we were inspecting an interior, pull back before tilting. Otherwise
+  // the onset of 3D would erase a small model's detail in a single frame.
   if (lens.cam.zoom > orbitLimit || lens.flight) go(0)
-  else {
-    hover()
-    redraw()
+  if (!orbit.enabled) {
+    if (lens.flight) enterOrbitAfter = lens.flight
+    else orbit.set(true, performance.now(), reduced.matches)
   }
+  hover()
+  redraw()
 }
 
 function rotate(dx: number, dy: number) {
@@ -397,6 +412,7 @@ function autoZoom() {
   else go(lens.level === lens.stops.length - 1 ? 0 : lens.stops.length - 1, true)
 }
 const gestures = new Gestures(canvas, {
+  suspended: () => cinema,
   stopMotion: () => {
     if (canRotate()) orbit.stop()
     stopMotion()
@@ -410,22 +426,14 @@ const gestures = new Gestures(canvas, {
     const pose = state.orbit
     if (pose && factor > 1 && lens.cam.zoom < faceOn) {
       orbit.stop()
-      const current = orbitView(lens, pose)
-      if (anchor) {
-        const q = current.project(anchor.index, anchor.u, anchor.v, anchor.z)
-        if (Math.hypot(at.x - q.x, at.y - q.y) > 70) anchor = undefined
+      if (!anchor || Math.hypot(anchor.at.x - at.x, anchor.at.y - at.y) > 55) {
+        anchor = zoomAnchor(lens, pose, at, scene.anchor(lens, state, at))
       }
-      anchor ??= scene.anchor(lens, state, at)
     } else anchor = undefined
     lens.zoomAt(factor, at)
-    if (anchor && pose) {
-      // Hold the picked star at the pointer while the overview turns
-      // toward its corresponding, addressable layer.
-      const { index, u, v, z } = anchor
-      const p = orbitView(lens, pose)
-      const q = p.project(index, u, v, z)
-      lens.cam = panCamera(lens.cam, p, at.x - q.x, at.y - q.y)
-      lens.select(platePath(lens.plate(index)))
+    if (anchor) {
+      anchor.apply(lens, at)
+      lens.select(platePath(lens.plate(anchor.index)))
     }
     redraw()
   },
@@ -849,6 +857,12 @@ document.addEventListener('keydown', (e) => {
   const editor = (e.target as Element).closest('select,input,textarea,[contenteditable]')
   if (editor?.getClientRects().length) return
   const key = e.key.toLowerCase()
+  if (
+    cinema &&
+    !['s', 'f', ' '].includes(key) &&
+    !(timeline && (key === 'arrowleft' || key === 'arrowright'))
+  )
+    return
   if (key === ' ' && (e.target as Element).closest('button')?.getClientRects().length && !timeline) return
   if (canRotate() && key.startsWith('arrow') && (!timeline || e.shiftKey)) {
     e.preventDefault()

@@ -1,8 +1,8 @@
 import { detailOpacity } from '../src/draw/scene.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Orbit, initialAngle, orbitView, pickSheet, rotation } from '../src/orbit.ts'
-import { Lens, panCamera } from '../src/navigate.ts'
+import { Orbit, initialAngle, orbitView, pickSheet, rotation, zoomAnchor } from '../src/orbit.ts'
+import { Lens } from '../src/navigate.ts'
 import { giant, gpt, models, pocket } from '../src/models.ts'
 import { appearanceOf, placeHash } from '../src/location.ts'
 import { starPosition } from '../src/draw/starfield.ts'
@@ -71,16 +71,19 @@ test('zooming toward a star holds it fixed while facing its sheet', () => {
       const pose = { yaw: 2.18, pitch: 0.31 }
       const star = starPosition(orbitView(l, pose), model, stage, 5, 24)
       const { u, v: y, z } = star.anchor
+      const anchor = zoomAnchor(l, pose, star, star.anchor)
       for (const zoom of [1.01, 1.21, 1.4, 1.85, 2.2, 2.55]) {
         l.zoomAt(zoom / l.cam.zoom, star)
-        const p = orbitView(l, pose)
-        const q = p.project(stage, u, y, z)
-        l.cam = panCamera(l.cam, p, star.x - q.x, star.y - q.y)
+        anchor.apply(l, star)
         const after = orbitView(l, pose).project(stage, u, y, z)
         close(after.x, star.x)
         close(after.y, star.y)
       }
       assert.equal(l.pathUnder(star)[0].plate, stage)
+      for (let j = 0; j < 20; j++) {
+        l.zoomAt(1.3, star)
+        assert.equal(l.path[0].plate, stage)
+      }
     }
 })
 

@@ -1,4 +1,4 @@
-import type { Lens } from './navigate.ts'
+import { panCamera, type Lens } from './navigate.ts'
 import { clamp, lerp, smooth, type Point } from './math.ts'
 import { home, projection, type Projection } from './view.ts'
 
@@ -85,7 +85,7 @@ export function orbitView(lens: Lens, pose?: Angles): Projection {
 
 /** Invert the two projected edges of a sheet. When looking at its edge,
  * let the closest point on its center line stand in for a very thin face. */
-export function pickSheet(p: Projection, pos: Point) {
+export function pickSheet(p: Projection, pos: Point, reach = 12) {
   let target: { index: number; u: number; v: number } | undefined
   let score = Infinity
   for (let i = p.first; i <= p.last; i++) {
@@ -103,7 +103,7 @@ export function pickSheet(p: Projection, pos: Point) {
     const v = clamp(((dx - u * ux) * vx + (dy - u * uy) * vy) / Math.max(1e-8, vx * vx + vy * vy))
     const q = p.project(i, u, v)
     const distance = Math.hypot(q.x - pos.x, q.y - pos.y)
-    if (distance > 12) continue
+    if (distance > reach) continue
     const cost = distance + 8 * Math.abs(u - 0.5) - 2 * q.z
     if (cost < score) {
       target = { index: i, u, v }
@@ -111,6 +111,35 @@ export function pickSheet(p: Projection, pos: Point) {
     }
   }
   return target
+}
+
+export interface Anchor {
+  index: number
+  u: number
+  v: number
+  z?: number
+}
+
+/** A picked point keeps its screen coordinates until the layer faces
+ * forward. In empty space, ease toward the nearest projected layer. */
+export function zoomAnchor(lens: Lens, pose: Angles, at: Point, hit?: Anchor) {
+  const p = orbitView(lens, pose)
+  const start = lens.cam.zoom
+  const point: Anchor = hit ?? pickSheet(p, at, Infinity)!
+  const { index, u, v, z } = point
+  const q = p.project(index, u, v, z)
+  const dx = at.x - q.x,
+    dy = at.y - q.y
+  return {
+    at,
+    index,
+    apply(lens: Lens, at: Point) {
+      const current = orbitView(lens, pose)
+      const pos = current.project(index, u, v, z)
+      const gap = 1 - smooth(start, faceOn, lens.cam.zoom)
+      lens.cam = panCamera(lens.cam, current, at.x - pos.x - dx * gap, at.y - pos.y - dy * gap)
+    },
+  }
 }
 
 export class Orbit {
@@ -150,7 +179,7 @@ export class Orbit {
       return true
     }
     if (this.spinning && this.pose && delta > 0) {
-      this.pose = { ...this.pose, yaw: wrap(this.pose.yaw + (turn * Math.min(delta, 0.08)) / 48) }
+      this.pose = { ...this.pose, yaw: wrap(this.pose.yaw + (turn * delta) / 48) }
       return true
     }
     return false
