@@ -1,3 +1,5 @@
+import { groupCaption, matrixCaption, matrixColor, panelColor, sheetCaption } from './captions.ts'
+import type { Model } from '../models.ts'
 import {
   isEmbedding,
   isNorm,
@@ -8,7 +10,7 @@ import {
   type Region,
   type Tensor,
 } from '../atlas.ts'
-import { center, clamp, full, inset, lerp, noise, short, smooth, type Rect } from '../math.ts'
+import { amount, center, clamp, full, inset, lerp, noise, smooth, type Rect } from '../math.ts'
 import type { Lens } from '../navigate.ts'
 import type { Plate, View } from '../view.ts'
 import { blend, colorAt, ink, rgb, tint, type RGB } from './color.ts'
@@ -27,12 +29,14 @@ export interface Contents {
   labels: boolean
   skin: number
   route?: (layer: number, expert: number) => boolean
-  routes?: (layer:number)=>number[]
+  routes?: (layer: number) => number[]
   highlight?: Region
 }
 
 interface Context extends Contents {
   ctx: Pen
+  model: Model
+  depth: RGB
   v: View
   face: Plate
   clip: Rect
@@ -174,13 +178,13 @@ function scalar(d: Context, r: Rect, unit: Region, i: number) {
       'center',
       true,
     )
-    if (size > 102 && d.labels) {
+    if (size > 68 && d.labels) {
       caption(
         ctx,
         x,
-        y - font * 1.6,
+        y - Math.max(14, font * 1.6),
         bias ? 'BIAS' : `#${i + 1}`,
-        Math.min(12, font * 0.72),
+        clamp(font * 0.72, 8, 12),
         ink(tint(color, 0.3), 0.85),
         'center',
         true,
@@ -259,10 +263,10 @@ function neuron(d: Context, r: Rect, matrix: Region, i: number, box: Rect, c: RG
   const density = Math.min(field.h / g.rows, (field.w * g.rows) / g.count)
   const within = r.w < v.w * 4 && r.h < v.h * 4
   if (within) {
-    frame(ctx, inset(r, Math.min(6, size * 0.033)), c, 0.28, 0.9)
+    frame(ctx, inset(r, Math.min(6, size * 0.033)), blend(c, d.depth, 0.38), 0.33, 0.9)
     if (r.w > 85 && r.h > 100) {
       const kind = matrix.tensor!.kind
-      if (isNorm(kind) || isEmbedding(kind) || kind === 'logits') {
+      if (isNorm(kind) || isEmbedding(kind) || kind === 'logits' || kind === 'vector') {
         line(
           ctx,
           [
@@ -283,14 +287,15 @@ function neuron(d: Context, r: Rect, matrix: Region, i: number, box: Rect, c: RG
         ctx,
         r.x + side,
         r.y + r.h * 0.083,
-        row.title,
+        r.w > 184 ? row.title : '#' + (i + 1),
         font,
         ink(tint(c, 0.7)),
         'left',
         false,
         r.w * 0.35,
       )
-      const right = bias ? `${full(row.count - 1)} + bias` : `${full(row.count)} ${label}`
+      const long = bias ? `${full(row.count)} incl. bias` : `${full(row.count)} ${label}`
+      const right = long.length * (font - 2) * 0.6 < r.w * 0.34 ? long : amount(row.count)
       caption(
         ctx,
         r.x + r.w - side,
@@ -319,20 +324,6 @@ function matrixField(d: Context, node: Region, r: Rect, c: RGB) {
   const min = Math.min((area.w * g.rows) / g.count, area.h / g.rows)
   if (r.w < v.w * 4 && r.h < v.h * 4) {
     frame(ctx, r, c, 0.46)
-    if (d.labels && r.w > 34 && r.h > 48 && !(r.h < 76 && r.w > 100)) {
-      const font = clamp(r.h * 0.065, 10, 16)
-      const t = node.tensor!
-      const name = r.w < 65 ? node.title[0] : node.title
-      const pad = Math.max(5, r.w * 0.042)
-      const ty = (r.y + area.y) / 2
-      if (area.y - r.y > 13) {
-        caption(ctx, r.x + pad, ty, name, font, ink(tint(c, 0.68)), 'left', false, r.w - pad * 2)
-        if (r.w > Math.max(220, name.length * font * 0.65 + 145)) {
-          const label = `${full(t.rows)} × ${full(t.cols - Number(t.bias))}${t.bias ? ' + b' : ''}`
-          caption(ctx, r.x + r.w - pad, ty, label, font - 2, ink(tint(c, 0.44)), 'right', true, r.w * 0.45)
-        }
-      }
-    }
   }
   if (isNorm(node.tensor!.kind) && r.h < 90) {
     dust(ctx, area, c, node.start, false)
@@ -343,17 +334,7 @@ function matrixField(d: Context, node: Region, r: Rect, c: RGB) {
       neuron(d, screen(face, box), node, i, box, c)
     })
   }
-  if (d.labels && r.h < 76 && r.w > 100 && r.h >= 16) {
-    const font = clamp(r.h * 0.45, 9, 12)
-    const label = node.title
-    const width = font * 0.61 * label.length + 14
-    if (width < r.w - 2) {
-      ctx.fillStyle = '#080e1be6'
-      round(ctx, { x: r.x + 2, y: r.y + 1, h: r.h - 2, w: width }, 2)
-      ctx.fill()
-      caption(ctx, r.x + 8, r.y + r.h / 2, label, font, ink(tint(c, 0.66)))
-    }
-  }
+  if (d.labels && r.w < v.w * 4 && r.h < v.h * 4) matrixCaption(ctx, r, node, c, area.y)
 }
 
 function residual(ctx: Pen, r: Rect, c: RGB, labels: boolean) {
@@ -417,46 +398,27 @@ function group(d: Context, node: Region, c: RGB) {
   const { x, y, w, h } = r
   const small = Math.min(w, h)
   const alpha = ctx.globalAlpha
-  const { role, start, title } = node
-  const expert = role === 'expert' || role==='shared'
-  const routed = role==='expert' && d.route
+  const { role, start } = node
+  const expert = role === 'expert' || role === 'shared'
+  const routed = role === 'expert' && d.route
   const selected = routed && d.route!(node.plate, node.index)
   if (routed && !selected) ctx.globalAlpha *= 0.24
   if (selected) c = positive
   const within = w < v.w * 4 && h < v.h * 4
   if (role === 'matrix') {
-    const accent: Partial<Record<Tensor['kind'], number>> = {
-      query: 0.025,
-      key: 0.34,
-      value: 0.56,
-      up: 0.61,
-      gate: 0.96,
-      down: 0.82,
-      route: 0.93,
-      mix: 0.22,
-    }
-    const target = accent[node.tensor!.kind]
-    const hue = target === undefined || c === positive ? c : blend(c, colorAt(d.skin, target), 0.81)
+    const hue = matrixColor(c, node, d.skin)
     matrixField(d, node, r, hue)
   } else if (role === 'layer' || role === 'input' || role === 'output') {
     if (within) {
       if (!d.quick && w < v.w * 1.3) glow(ctx, x + w * 0.5, y + h * 0.5, w * 0.75, h * 0.82, c, 0.13)
       frame(ctx, r, c, 0.74, 0.87)
       edge(ctx, r, c)
-      const pad = w * 0.027
-      if (d.labels && h > 160) {
-        const size = clamp(w * 0.032, 11, 17)
-        caption(ctx, x + pad, y + h * 0.056, title, size, ink(tint(c, 0.8)), 'left', false, w * 0.84)
-        if (w > 290) {
-          const label = `${w > 480 ? full(node.count) : short(node.count)} ${role === 'output' && node.children[1].tensor?.shared ? 'unique ' : ''}parameters`
-          caption(ctx, x + w - pad, y + h * 0.056, label, 12, ink(tint(c, 0.55)), 'right', true, w * 0.59)
-        }
-      }
+      if (d.labels) sheetCaption(ctx, r, node, c, d.skin)
       if (role === 'layer')
         fibers(ctx, { x: x + w * 0.47, y: y + 0.25 * h, w: w * 0.06, h: h * 0.54 }, c, start, w / 17)
     }
     node.children.forEach((child, i) => {
-      const color = blend(c, colorAt(d.skin, i ? 0.73 : 0.14), 0.79)
+      const color = panelColor(c, d.skin, i === 1)
       group(d, child, color)
       if (within && role === 'layer') {
         const panel = screen(face, child.box)
@@ -468,38 +430,10 @@ function group(d: Context, node: Region, c: RGB) {
     if (within) {
       frame(ctx, r, c, selected ? 0.97 : 0.38, 0.76)
       if (w > 150 && h > 90 && (!d.quick || module)) edge(ctx, r, c)
-      if (d.labels && w > 20 && h > 25) {
-        const size = module ? clamp(w / 14, 10, 15) : clamp(h / 9, 9, 16)
-        const text = module
-          ? w > 142
-            ? title
-            : role === 'attention'
-              ? 'Attn'
-              : node.children.length > 4
-                ? 'MoE'
-                : 'FFN'
-          : w < 65
-            ? (role === 'kv' ? 'KV' : expert ? 'E' : 'H') + (node.index + 1)
-            : title
-        const pad = Math.max(4, w * 0.04)
-        const ty = y + h * (module ? 0.055 : 0.124)
-        const metric = module
-          ? role === 'attention'
-            ? `${node.children.filter((b) => b.role === 'head').length} heads`
-            : node.children.length > 4
-              ? `${node.children.length - 2} experts`
-              : `${full(node.children[1].tensor!.rows)} units`
-          : short(node.count)
-        if (ty - y >= size * 0.45) {
-          caption(ctx, x + pad, ty, text, size, ink(tint(c, 0.56)), 'left', false, w - pad * 2)
-          if (w > (module ? 239 : 174)) {
-            caption(ctx, x + w - pad, ty, metric, size - 2, ink(tint(c, 0.18)), 'right', true, w * 0.36)
-          }
-        }
-      }
-      if (expert || (role === 'feed' && node.children[1].tensor?.kind==='up')) {
+      if (d.labels) groupCaption(ctx, r, node, c, d.model)
+      if ((expert && small > 40) || (role === 'feed' && node.children[1].tensor?.kind === 'up')) {
         const up = screen(face, node.children[expert ? 0 : 1].box)
-        const down = screen(face, node.children.find(n=>n.tensor?.kind==='down')!.box)
+        const down = screen(face, node.children.find((n) => n.tensor?.kind === 'down')!.box)
         fibers(ctx, { x: up.x + up.w, y: down.y, w: down.x - up.x - up.w, h: down.h }, c, start, w / 6)
       }
     }
@@ -534,10 +468,27 @@ export function details(ctx: Pen, lens: Lens, state: Contents, opacity: number, 
       h: (v.h + face.skew) / face.h,
     }
     const plateColor = colorAt(state.skin, i / (lens.model.layers + 1))
-    const d: Context = { ctx, v, face, clip, focus: active, quick, ...state }
+    const d: Context = {
+      ctx,
+      v,
+      face,
+      clip,
+      focus: active,
+      quick,
+      ...state,
+      model: lens.model,
+      depth: plateColor,
+    }
     ctx.save()
     ctx.globalAlpha = opacity
     ctx.transform(1, slope, 0, 1, 0, -(face.x + face.w / 2) * slope)
+    // Borrow the sheet's overview hue even after its frame has left
+    // the screen. Fade in across the zoom so no hard stripe appears.
+    if (i === lens.path[0].plate && p.detail === 1) {
+      const wash = smooth(0.95, 2.3, face.w / v.w)
+      ctx.fillStyle = ink(plateColor, 0.075 * wash)
+      ctx.fillRect(0, 0, v.w, v.h)
+    }
     group(d, lens.plate(i), plateColor)
     ctx.restore()
   }

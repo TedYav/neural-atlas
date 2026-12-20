@@ -27,7 +27,8 @@ test('each block has a unique contiguous range of safe integer addresses', () =>
   for (const m of models) {
     const c = counts(m)
     assert.equal(plateStart(m, 1), c.embedding)
-    for (let b = 1; b <= m.layers; b++) assert.equal(plateStart(m, b + 1) - plateStart(m, b), c.blocks[b-1].total)
+    for (let b = 1; b <= m.layers; b++)
+      assert.equal(plateStart(m, b + 1) - plateStart(m, b), c.blocks[b - 1].total)
     assert.equal(plateStart(m, m.layers + 1) + c.output, c.total)
     assert.ok(Number.isSafeInteger(c.total))
   }

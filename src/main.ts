@@ -1,6 +1,7 @@
 import './style.css'
 import './panels.css'
 import './player.css'
+import './places.css'
 import projectLicense from '../LICENSE?raw'
 import interLicense from '@fontsource-variable/inter/LICENSE?raw'
 import plexLicense from '@fontsource/ibm-plex-mono/LICENSE?raw'
@@ -20,6 +21,7 @@ import { bindRuler, Gestures } from './input.ts'
 import { clamp, type Point } from './math.ts'
 import { exampleWeight, openTrial } from './weight-lab.ts'
 import { gpt, models, pocket, type Model } from './models.ts'
+import { showParts } from './parts.ts'
 import { aim } from './location.ts'
 import { Lens, interpolate } from './navigate.ts'
 
@@ -138,12 +140,38 @@ function popover(id: 'model-list' | 'settings', keyboard = false) {
   if (menu === 'settings') displayMenu(state, moving)
   el(id).hidden = false
   menuTrigger().setAttribute('aria-expanded', 'true')
-  if (keyboard)
-    el(id)
-      .querySelector<HTMLElement>(
-        menu === 'settings' ? '.palettes [aria-pressed="true"]' : '[aria-pressed="true"]',
-      )
-      ?.focus({ preventScroll: true })
+  const selected = el(id).querySelector<HTMLElement>(
+    menu === 'settings' ? '.palettes [aria-pressed="true"]' : '[aria-pressed="true"]',
+  )
+  if (keyboard) selected?.focus({ preventScroll: true })
+  if (menu === 'model-list') selected?.scrollIntoView({ block: 'nearest' })
+}
+
+async function copyPlace(button: HTMLButtonElement) {
+  const address = el('inspector').querySelector<HTMLElement>('.trail')!.dataset.address
+  const base =
+    location.protocol === 'https:'
+      ? location.origin + location.pathname
+      : 'https://tedyav.github.io/neural-atlas/'
+  const url = base + '#' + lens.model.id + '/' + address
+  try {
+    await navigator.clipboard.writeText(url)
+    button.innerHTML = icon('check')
+    button.dataset.tip = 'Link copied'
+    el('status').textContent = 'Link copied for ' + address
+    window.setTimeout(() => {
+      button.innerHTML = icon('chain')
+      button.dataset.tip = 'Copy link to this spot'
+    }, 1700)
+  } catch {
+    modal.innerHTML = `<button class="close" aria-label="Close">${icon('close')}</button><h2>Link to this spot</h2>
+      <input id="place-url" readonly aria-label="Location link"><p>This link opens the same part of the model. Training changes stay in this tab.</p>`
+    const input = modal.querySelector('input')!
+    input.value = url
+    modal.setAttribute('aria-label', 'Link to this spot')
+    modal.showModal()
+    input.select()
+  }
 }
 
 function openInfo(about: boolean) {
@@ -227,14 +255,14 @@ function tap(pos: Point) {
   )
   const fullPath: Path = [...prefix, ...into(target)]
   lens.select(fullPath)
-  const i = lens.stops.findIndex(s=>s.node?.address===target.address)
-  if (i>=0) go(i)
+  const i = lens.stops.findIndex((s) => s.node?.address === target.address)
+  if (i >= 0) go(i)
 }
 
-function setModel(m: Model) {
+function setModel(m: Model, next = new Lens(m, measure())) {
   const mode = timeline?.e.mode
   takeControl()
-  lens = new Lens(m, measure())
+  lens = next
   lab = labFor(m)
   state.value = lab.value
   state.inspect = lab.inspect
@@ -389,7 +417,7 @@ function start(mode: Mode, sample = false) {
   state.inspect = e.inspect
   state.attention = e.attention
   state.route = e.model.experts > 1 ? e.route : undefined
-  state.routes = e.model.experts > 1 ? (layer)=>e.experts(layer) : undefined
+  state.routes = e.model.experts > 1 ? (layer) => e.experts(layer) : undefined
   lens.select(e.path)
   mountPlayer(timeline)
   activeMode(mode === 'hello' ? 'inference' : mode)
@@ -482,6 +510,16 @@ document.addEventListener('click', (e) => {
     redraw()
     return
   }
+  if (button.id === 'share-place') {
+    takeControl()
+    void copyPlace(button)
+    return
+  }
+  if (button.id === 'part-scale') {
+    takeControl()
+    showParts(modal, lens, state.skin)
+    return
+  }
   if (button.id === 'compare' || button.id === 'size-info') {
     closeMenu()
     compare(modal, lens, state)
@@ -535,7 +573,7 @@ document.addEventListener('click', (e) => {
   }
   if (plate !== undefined) divePlate(+plate)
   if (level !== undefined) go(+level)
-  if (model !== undefined) setModel(models.find(m=>m.id===model)!)
+  if (model !== undefined) setModel(models.find((m) => m.id === model)!)
   if (button.classList.contains('about')) openInfo(true)
   if (button.closest('#settings')) {
     if (layout !== undefined) state.constellation = layout === 'stars'
@@ -665,16 +703,25 @@ document.addEventListener('keydown', (e) => {
 // A fragment is local to this page. Only model IDs and exact atlas
 // addresses can select a view. No prompt, generated value or training state.
 function readPlace() {
-  const [id,address,extra]=location.hash.slice(1).split('/')
-  const model=models.find(m=>m.id===id)
-  if (!model || extra!==undefined)return
-  const next=new Lens(model, measure())
-  if(address && !aim(next,address))return
-  if(timeline||cinema)leave()
-  setModel(model)
-  if(address)aim(lens,address)
-  redraw()
+  if (!location.hash || location.hash.length > 300) return
+  let fragment
+  try {
+    fragment = decodeURIComponent(location.hash.slice(1))
+  } catch {
+    return
+  }
+  const [id, address, extra] = fragment.split('/')
+  const model = models.find((m) => m.id === id)
+  if (!model || extra !== undefined) return
+  const next = new Lens(model, measure())
+  if (address && !aim(next, address)) return
+  if (modal.open) modal.close()
+  if (timeline || cinema) {
+    leave()
+    next.resize(measure())
+  }
+  setModel(model, next)
 }
-window.addEventListener('hashchange',readPlace)
+window.addEventListener('hashchange', readPlace)
 readPlace()
 request()

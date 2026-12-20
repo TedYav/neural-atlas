@@ -9,9 +9,7 @@ import type { Lens } from './navigate.ts'
 
 export const scales = [
   { id: 'one', name: 'One parameter', count: 1 },
-  ...models
-    .map((m) => ({ id: m.id, name: m.name, count: counts(m).total }))
-    .sort((a, b) => a.count - b.count),
+  ...models.map((m) => ({ id: m.id, name: m.name, count: counts(m).total })),
 ]
 
 export const logLimit = Math.log10(scales.at(-1)!.count)

@@ -34,10 +34,10 @@ export function short(n: number, precision = 1) {
 }
 
 /** Compact, count-first labels. Keep the difference between 1.03T and 1T. */
-export function amount(n:number) {
-  if(n<1000)return full(n)
-  const power=1000**Math.min(4,Math.floor(Math.log10(n)/3))
-  return short(n,n/power<10?2:1)
+export function amount(n: number) {
+  if (n < 1000) return full(n)
+  const power = 1000 ** Math.min(4, Math.floor(Math.log10(n) / 3))
+  return short(n, n / power < 10 ? 2 : 1)
 }
 
 export function magnification(z: number) {

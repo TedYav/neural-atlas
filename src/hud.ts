@@ -1,13 +1,15 @@
+import { leaf } from './location.ts'
+import { partButton } from './parts.ts'
 import { type Region, isNorm } from './atlas.ts'
 import { dataName, explanation, readout } from './guide.ts'
 import { icon } from './icons.ts'
 import { overviewLabels } from './labels.ts'
 import { amount, clamp, full, magnification, short, smooth } from './math.ts'
 import { activeSize, counts, models, type Model } from './models.ts'
-import type { Lens, Stop } from './navigate.ts'
+import { type Lens, classify } from './navigate.ts'
 import { signed, type Contents } from './draw/details.ts'
 import { countInView } from './scope.ts'
-import { palettes } from './draw/color.ts'
+import { palettes, colorAt, ink } from './draw/color.ts'
 
 export const el = (id: string) => document.getElementById(id)!
 export const html = (id: string, content: string) => {
@@ -27,7 +29,7 @@ export function modelMenu(current: Model) {
         .map((m) => {
           const c = counts(m)
           return `<button data-model="${m.id}" aria-pressed="${current === m}"><span><b>${m.name}</b>
-      <small>${m.maker} · ${m.layers} layers · ${m.experts > 1 ? `${m.active} of ${m.experts} experts` : 'Dense'}</small></span>
+      <small>${m.maker} · ${m.layers} layers · ${m.experts > 1 ? `${m.active} of ${m.experts} ${m.kimi ? 'routed' : 'experts'}` : 'Dense'}</small></span>
       <span class="model-count">${c.total < 10000 ? full(c.total) : amount(c.total)}</span>${current === m ? icon('check') : ''}</button>`
         })
         .join('') +
@@ -51,16 +53,45 @@ export function displayMenu({ skin, labels, constellation }: Contents, moving: b
   )
 }
 
-function crumb(s: Stop, i: number, m: Model) {
-  const r = s.node
-  const name = !r
-    ? m.name
-    : r.role === 'weight'
-      ? r.title === 'Bias'
-        ? 'Bias'
-        : `Weight ${r.index + 1}`
-      : r.title
-  return `<button data-level="${i}">${name}</button>`
+/** Keep one shared prefix in the pinned trail. Each visible code sits
+ * directly above the plain-language word that decodes it. */
+function addressTrail(lens: Lens, level: number, previous: string) {
+  const current = lens.stops[level].node!
+  const pieces = current.address.split(':')
+  const old = previous.split(':')
+  const changed = pieces.findIndex((s, i) => old[i] !== s)
+  let segment = 0
+  const crumbs = lens.stops.slice(1, level + 1).flatMap(({ node }, i) => {
+    if (!node) return []
+    const key = leaf(node)
+    // A and F stand for the two whole panels. At a deeper address their
+    // distinct child types already identify which half contains the focus.
+    if ((node.role === 'attention' || node.role === 'feed') && node !== current) return []
+    const title =
+      node.role === 'layer'
+        ? 'Block'
+        : node.role === 'expert'
+          ? 'Expert'
+          : node.role === 'head'
+            ? 'Head'
+            : node.role === 'kv'
+              ? 'KV pair'
+              : node.role === 'shared'
+                ? 'Shared'
+                : node.role === 'weight' || node.role === 'matrix'
+                  ? node.title
+                  : classify(node)
+    const animate = segment === changed && previous && !lens.flight
+    segment++
+    return [
+      `<button class="segment${animate ? ' tick' : ''}" data-level="${i + 1}" title="${node.title} · ${node.address}"
+      aria-label="${node.title}, address ${node.address}"><b>${key}</b><small>${title}</small></button>`,
+    ]
+  })
+  return `<button class="model-crumb" data-level="0">${lens.model.name}</button>
+    <div class="coordinates">${crumbs.join('<span aria-hidden="true">:</span>')}</div>
+    <button id="share-place" aria-label="Copy link to ${current.address}" data-tip="Copy link to this spot">${icon('chain')}</button>
+    <button class="about" aria-label="Model details">${icon('info')}</button>`
 }
 
 export function inspectText(r: Region) {
@@ -71,6 +102,7 @@ export function inspectText(r: Region) {
 
 export class Hud {
   private labels = ''
+  private partKey = ''
   private levelKey = ''
   private crumbKey = ''
   private autoKey = ''
@@ -79,7 +111,8 @@ export class Hud {
   constructor(m: Model) {
     text('model-name', m.name)
     const c = counts(m)
-    const count = m.experts > 1 ? `<b>${short(activeSize(m))}</b> active` : `<b>${m.heads}</b> heads per layer`
+    const count =
+      m.experts > 1 ? `<b>${short(activeSize(m))}</b> active` : `<b>${m.heads}</b> heads per layer`
     html(
       'stats',
       `<span><button id="size-info" data-tip="Compare model sizes · C"><b>${c.total < 10000 ? full(c.total) : amount(c.total)}</b> parameters</button></span><span><b>${m.layers}</b> layers</span><span>${count}</span>`,
@@ -89,7 +122,7 @@ export class Hud {
     el('demo-weight').hidden = m.data !== 'live'
     modelMenu(m)
     el('inspector').innerHTML =
-      '<div class="trail"></div><output id="in-frame" aria-live="off"></output><div class="subject"></div><div class="equation-card"></div>'
+      '<div class="trail"></div><output id="in-frame" aria-live="off"></output><div class="subject"></div><button id="part-scale" aria-label="Compare parts of this block" hidden></button><div class="equation-card"></div>'
   }
 
   update(lens: Lens, opts: Contents, cinematic: boolean, playback: boolean) {
@@ -143,20 +176,31 @@ export class Hud {
     if (count !== undefined)
       text('in-frame', full(count) + (count === 1 ? ' parameter in frame' : ' parameters in frame'))
     const current = lens.stops[level].node!
-    const address = `${current.plate}-${current.role}-${current.start}-${opts.labels}-${playback}`
-    if (this.crumbKey !== address) {
+    const address = current.address
+    const trail = panel.querySelector<HTMLElement>('.trail')!
+    const subject = panel.querySelector<HTMLElement>('.subject')!
+    const actions = el('part-scale')
+    const root = lens.path[0]
+    const relevant =
+      root.role === 'layer' &&
+      ['layer', 'attention', 'feed', 'head', 'expert', 'shared', 'kv'].includes(current.role)
+    actions.hidden = !opts.labels || !relevant || z < lens.p.layerZoom * 0.62
+    const partKey = [root.address, opts.skin, current.role === 'shared'].join()
+    if (!actions.hidden && partKey !== this.partKey) {
+      actions.innerHTML = partButton(lens, opts.skin)
+      this.partKey = partKey
+    }
+    const tone = ink(colorAt(opts.skin, current.plate / (m.layers + 1)))
+    panel.style.setProperty('--depth', tone)
+    const showSubject = opts.labels && !playback
+    if (this.crumbKey !== address || subject.hidden === showSubject) {
+      trail.dataset.address = address
+      trail.innerHTML = addressTrail(lens, level, this.crumbKey)
       this.crumbKey = address
-      const trail = panel.querySelector<HTMLElement>('.trail')!
-      const subject = panel.querySelector<HTMLElement>('.subject')!
-      trail.innerHTML =
-        lens.stops
-          .slice(0, level + 1)
-          .map((s, i) => crumb(s, i, m))
-          .join(icon('next')) + `<button class="about" aria-label="Model details">${icon('info')}</button>`
-      subject.hidden = !opts.labels || playback
+      subject.hidden = !showSubject
       const what = current.role === 'weight' ? dataName(m) : inspectText(current)
       subject.innerHTML = `<span>${what}</span> ${explanation(m, current)}`
-      text('status', `${current.title}, ${what}. ${explanation(m, current)}`)
+      text('status', `${current.title}, ${address}, ${what}. ${explanation(m, current)}`)
     }
     const eq = panel.querySelector<HTMLElement>('.equation-card')!
     eq.hidden = current.role !== 'weight' || !opts.labels || playback
@@ -174,7 +218,7 @@ export class Hud {
 
   private scale(lens: Lens) {
     const { stops, level, cam } = lens
-    const key = stops.map((s) => s.label).join() + String(lens.view.w < 700)
+    const key = stops.map((s) => s.label).join() + String(lens.view.w < 940)
     const n = stops.length - 1
     if (this.levelKey !== key) {
       this.levelKey = key
@@ -182,12 +226,19 @@ export class Hud {
         'levels',
         stops
           .map((s, i) => {
-            const label = lens.view.w < 700 && s.label === 'Feedforward' ? 'MLP' : s.label
+            const compact: Record<string, string> = {
+              Feedforward: 'MLP',
+              Attention: 'Attn',
+              Neuron: 'Unit',
+              Shared: 'Shared',
+            }
+            const label = lens.view.w < 940 ? (compact[s.label] ?? s.label) : s.label
             return `<button style="left:${(100 * i) / n}%" data-level="${i}">${label}</button>`
           })
           .join(''),
       )
     }
+    el('levels').style.setProperty('--step-count', String(n))
     const buttons = el('levels').children
     for (let i = 0; i <= n; i++) {
       const button = buttons[i]
@@ -215,7 +266,10 @@ export class Hud {
         ? 'Normalization weight'
         : target.title
     const explain =
-      target.role === 'attention' || target.role === 'feed' || target.role === 'expert'
+      target.role === 'attention' ||
+      target.role === 'feed' ||
+      target.role === 'shared' ||
+      target.role === 'expert'
         ? `<p>${explanation(lens.model, target)}</p>`
         : ''
     const scalar =
@@ -225,8 +279,18 @@ export class Hud {
       scalar?.signal !== undefined
         ? `<p>Input ${signed(scalar.signal, 4)} → ${signed(scalar.signal * scalar.value, 6)}</p>`
         : ''
-    html('hint', `<b>${name}${result}</b> <span>${inspectText(target)}</span>${explain}${product}`)
-    h.style.left = `${clamp(x + 14, 10, lens.view.w - h.offsetWidth - 10)}px`
-    h.style.top = `${y > lens.view.h - h.offsetHeight - 26 ? y - h.offsetHeight - 14 : y + 18}px`
+    const place = target.address.includes(':') ? `<code>${target.address}</code>` : ''
+    const dims =
+      target.role === 'matrix' && target.tensor
+        ? `<p>${full(target.tensor.rows)} × ${full(target.tensor.cols - Number(target.tensor.bias))}${target.tensor.bias ? ' + biases' : ''}</p>`
+        : ''
+    html(
+      'hint',
+      `<b>${name}${result}</b>${place}<span>${inspectText(target)}</span>${dims}${explain}${product}`,
+    )
+    const right = lens.view.w - h.offsetWidth - 10
+    const bottom = lens.view.h - h.offsetHeight - 8
+    h.style.left = `${clamp(x + 14 > right ? x - h.offsetWidth - 14 : x + 14, 10, right)}px`
+    h.style.top = `${clamp(y + 18 > bottom ? y - h.offsetHeight - 14 : y + 18, 8, bottom)}px`
   }
 }

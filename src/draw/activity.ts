@@ -1,5 +1,5 @@
 import { center, clamp, lerp, noise, smooth, type Point } from '../math.ts'
-import { routedAt } from '../models.ts'
+import { blockAt, routedAt } from '../models.ts'
 import type { Lens } from '../navigate.ts'
 import type { Projection } from '../view.ts'
 import { ink, rgb, tint, type RGB } from './color.ts'
@@ -64,15 +64,27 @@ function cache(ctx: Pen, lens: Lens, p: Projection, s: Signal) {
     const w = clamp(f.w * 0.6, 2, 42 * s.loops)
     const h = p.mobile ? 2.4 : 3.5
     const slot = w / s.loops
+    const recurrent = blockAt(m, i).a.method === 'kda'
     for (let visit = 1; visit <= s.loops; visit++) {
       const left = x - w / 2 + (visit - 1) * slot
-      for (let j = 0; j < s.slots; j++) {
-        const latest = j === s.slots - 1
+      const slots = recurrent ? 1 : s.slots
+      for (let j = 0; j < slots; j++) {
+        const latest = j === slots - 1
         const saved = !latest || visit < s.repeat || (visit === s.repeat && k >= i + 1)
-        ctx.fillStyle = saved ? (latest ? '#77f8d9' : '#9d94dc') : '#303c54'
+        ctx.fillStyle = recurrent
+          ? saved
+            ? '#ffcf77'
+            : s.slots > 1
+              ? '#a77d4c'
+              : '#303c54'
+          : saved
+            ? latest
+              ? '#77f8d9'
+              : '#9d94dc'
+            : '#303c54'
         ctx.fillRect(left, y + j * (h + 2), slot - (s.loops > 1 ? 3 : 0), h)
         if (saved && latest && visit === s.repeat && Math.abs(k - i - 1) < 1.5)
-          light(ctx, left + slot / 2, y + j * (h + 2), 8, mint, 0.8)
+          light(ctx, left + slot / 2, y + j * (h + 2), 8, recurrent ? gold : mint, 0.8)
       }
     }
   }
@@ -82,7 +94,7 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
   const { model: m } = lens
   const c = s.reverse ? pink : mint
   for (let i = Math.max(1, p.first); i <= Math.min(p.last, m.layers); i++) {
-    if(!routedAt(m,i)) continue
+    if (!routedAt(m, i)) continue
     const f = p.plate(i)
     const x = f.x + f.w * 0.55
     const w = f.w * 0.72
@@ -97,10 +109,10 @@ function neighborhoods(ctx: Pen, lens: Lens, p: Projection, s: Signal, state: Co
     ctx.fillRect(-w * 0.56, 0, w * 1.12, pitch * slots)
     // When an expert would be smaller than a pixel, draw the live
     // choices over the dark bank instead of 896 nearly invisible outlines.
-    const chosen=state.routes?.(i)
-    const sparse = slots>64 && chosen
-    for (let entry=0;entry<(sparse ? chosen.length:slots);entry++) {
-      const j=sparse ? chosen[entry] : entry
+    const chosen = state.routes?.(i)
+    const sparse = slots > 64 && chosen
+    for (let entry = 0; entry < (sparse ? chosen.length : slots); entry++) {
+      const j = sparse ? chosen[entry] : entry
       const selected = state.route!(i, j)
       const h = pitch * 0.86
       const y = j * pitch + pitch / 2
@@ -268,7 +280,10 @@ export function contribution(ctx: Pen, lens: Lens, state: Contents, sec: number,
   if (a.x < -size || a.x > view.w + size || a.y < -size || a.y > view.h + size) return
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
-  if (size < 53 && !['positions', 'tokens', 'final', 'norm1', 'norm2','vector','gain','table'].includes(t.kind)) {
+  if (
+    size < 53 &&
+    !['positions', 'tokens', 'final', 'norm1', 'norm2', 'vector', 'gain', 'table'].includes(t.kind)
+  ) {
     const path = state.highlight?.role === 'weight' ? lens.pathUnder(a, p) : lens.path
     const unit = path.at(-2)!
     const r = unit.box

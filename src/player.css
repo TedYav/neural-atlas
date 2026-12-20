@@ -110,6 +110,17 @@
 .cache-grid i { height: 7px; background: #ffffff10; border-radius: 1px }
 .cache-grid .saved { background: #9c9aef; box-shadow: 0 0 3px #ad98f355 }
 .cache-grid .saved:last-child { background: var(--accent) }
+.cache-grid.hybrid { gap:5px 2px }
+.cache-grid.hybrid span { gap:1px }
+.cache-grid.hybrid i { height:4px }
+.cache-grid .memory .updated { background:#ffcf77; box-shadow:0 0 4px #ffcf7744 }
+.cache-grid .memory .retained { background:#a77d4c }
+.memo-note .state-key { color:#ffcf77 }
+.memo-note .cache-key { color:var(--accent) }
+@media (max-height:510px), (max-width:750px) {
+  .cache-grid.hybrid i { height:2.5px }
+  .cache-grid.hybrid { gap:3px 1px }
+}
 .expert-city { display: grid; grid-template-columns: repeat(8,1fr); gap: 2px }
 .expert-city b { display: grid; place-content: center; background: #232b40; color: #adb6ce; font: 10px/16px var(--mono); border-radius: 2px }
 .expert-city .on { color: #072322; background: var(--accent); box-shadow: 0 0 9px #76efda93 }

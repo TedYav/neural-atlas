@@ -1,6 +1,6 @@
 import type { AttentionSample } from '../experiment.ts'
 import { clamp, full, lerp, noise, sub, type Rect } from '../math.ts'
-import {blockAt,type Model} from '../models.ts'
+import { blockAt, type Model } from '../models.ts'
 import type { Lens } from '../navigate.ts'
 import { blend, colorAt, ink, tint, type RGB } from './color.ts'
 import { screen, type Contents } from './details.ts'
@@ -104,7 +104,7 @@ function arcs(
 }
 
 /** A compact sample of the expansion and contraction, with real widths. */
-function fan(ctx: Pen, r: Rect, m: Pick<Model,"width"|"hidden">, c: RGB, sec: number, label: boolean) {
+function fan(ctx: Pen, r: Rect, m: Pick<Model, 'width' | 'hidden'>, c: RGB, sec: number, label: boolean) {
   const compact = r.w < 250 || r.h < 56
   const n = compact ? [3, 6, 3] : [5, 9, 5]
   const names = compact
@@ -142,20 +142,28 @@ function fan(ctx: Pen, r: Rect, m: Pick<Model,"width"|"hidden">, c: RGB, sec: nu
   }
 }
 
-function memory(ctx:Pen,box:Rect,c:RGB,sec:number,label:boolean) {
-  const {x,y,w,h}=box
-  const cy=y+h*.37
-  const n=Math.min(36,Math.floor(w/6))
-  ctx.fillStyle=ink(c,.23)
-  ctx.fillRect(x+w*.05,cy,w*.9,1)
-  for(let j=0;j<n;j++){
-    const xx=x+w*(.08+.84*j/n)
-    const hh=h*.38*(.52+.48*Math.sin(j*7.73+sec*1.5))
-    ctx.fillStyle=ink(c,.46+.42*noise(j+7))
-    ctx.fillRect(xx,cy-hh*.5,Math.max(1.2,w/n*.45),hh)
+function memory(ctx: Pen, box: Rect, c: RGB, sec: number, label: boolean) {
+  const { x, y, w, h } = box
+  const cy = y + h * 0.37
+  const n = Math.min(36, Math.floor(w / 6))
+  ctx.fillStyle = ink(c, 0.23)
+  ctx.fillRect(x + w * 0.05, cy, w * 0.9, 1)
+  for (let j = 0; j < n; j++) {
+    const xx = x + w * (0.08 + (0.84 * j) / n)
+    const hh = h * 0.38 * (0.52 + 0.48 * Math.sin(j * 7.73 + sec * 1.5))
+    ctx.fillStyle = ink(c, 0.46 + 0.42 * noise(j + 7))
+    ctx.fillRect(xx, cy - hh * 0.5, Math.max(1.2, (w / n) * 0.45), hh)
   }
-  light(ctx,x+w*(.06+.88*((sec*.24)%1)),cy,9,c)
-  if(label) write(ctx,x+w*.5,y+h*.8,w>225?'Update a running memory':'Running memory',ink(tint(c,.6)),w>205?12:9)
+  light(ctx, x + w * (0.06 + 0.88 * ((sec * 0.24) % 1)), cy, 9, c)
+  if (label)
+    write(
+      ctx,
+      x + w * 0.5,
+      y + h * 0.8,
+      w > 225 ? 'Update a running memory' : 'Running memory',
+      ink(tint(c, 0.6)),
+      w > 205 ? 12 : 9,
+    )
 }
 
 export function contextDiagram(ctx: Pen, lens: Lens, state: Contents, sec: number) {
@@ -166,8 +174,8 @@ export function contextDiagram(ctx: Pen, lens: Lens, state: Contents, sec: numbe
   const focused = lens.path.find((n) => n.role === 'head')
   for (let i = Math.max(1, p.first); i <= Math.min(m.layers, p.last); i++) {
     const face = p.plate(i)
-    const config=blockAt(m,i)
-    const kda=config.a.method==='kda'
+    const config = blockAt(m, i)
+    const kda = config.a.method === 'kda'
     const [attn, feed] = lens.plate(i).children
     const color = colorAt(state.skin, 0.11)
     const slope = face.skew / face.w
@@ -180,12 +188,12 @@ export function contextDiagram(ctx: Pen, lens: Lens, state: Contents, sec: numbe
       const pair = lens.path.find((n) => n.role === 'kv')
       const h = selected?.index ?? (pair ? (pair.index * m.heads) / m.kv : Math.floor(m.heads * 0.38))
       if (a.h > 39 && a.w > 105 && a.x + a.w > 0 && a.x < view.w) {
-        if(kda) memory(ctx,a,color,sec,state.labels)
+        if (kda) memory(ctx, a, color, sec, state.labels)
         else arcs(ctx, a, h, state.attention(i, h), color, sec, state.labels)
       }
       const f = screen(face, sub(feed.box, 0.028, 0.177, 0.944, 0.232))
       if (!config.routed && f.h > 35 && f.w > 96 && f.x + f.w > 0 && f.x < view.w) {
-        fan(ctx, f, {hidden:config.hidden,width:m.width}, colorAt(state.skin, 0.72), sec, state.labels)
+        fan(ctx, f, { hidden: config.hidden, width: m.width }, colorAt(state.skin, 0.72), sec, state.labels)
       }
     }
     if (ratio > 1.5)
@@ -203,7 +211,7 @@ export function contextDiagram(ctx: Pen, lens: Lens, state: Contents, sec: numbe
         )
           continue
         const a = sub(r, 0.2, 0.006, 0.6, 0.221)
-        if(kda) memory(ctx,a,color,sec,state.labels)
+        if (kda) memory(ctx, a, color, sec, state.labels)
         else arcs(ctx, a, head.index, state.attention(i, head.index), color, sec, state.labels, true)
       }
     ctx.restore()

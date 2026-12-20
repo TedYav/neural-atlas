@@ -1,4 +1,13 @@
-import { kimi2, kimi31, kimiAttention, kimiFeed, finalRouting, lengthOf, visionTotal, type Component } from './kimi.ts'
+import {
+  kimi2,
+  kimi31,
+  kimiAttention,
+  kimiFeed,
+  finalRouting,
+  lengthOf,
+  visionTotal,
+  type Component,
+} from './kimi.ts'
 
 export { kimi2, kimi31 }
 export interface Model {
@@ -21,7 +30,7 @@ export interface Model {
   tied: boolean
   /** GPT-style affine LayerNorm, linear biases and GELU. Otherwise RMSNorm and SwiGLU. */
   affine: boolean
-  kimi?: { dense:number, shared:number, expertWidth:number, hybrid:boolean, reportedActive:number }
+  kimi?: { dense: number; shared: number; expertWidth: number; hybrid: boolean; reportedActive: number }
   sources: [string, string][]
 }
 
@@ -167,83 +176,118 @@ export const pocket: Model = {
   sources: [],
 }
 
-function attentionLayout(m:Model, block:number) {
-  if (m.kimi) return kimiAttention(m,block)
-  const width=m.width/m.heads
-  return {type:'Self-attention',method:'standard' as const,qRows:width,kRows:width,vRows:width,
-    qCols:m.width,kvCols:m.width,extras:[] as Component[]}
+function attentionLayout(m: Model, block: number) {
+  if (m.kimi) return kimiAttention(m, block)
+  const width = m.width / m.heads
+  return {
+    type: 'Self-attention',
+    method: 'standard' as const,
+    qRows: width,
+    kRows: width,
+    vRows: width,
+    qCols: m.width,
+    kvCols: m.width,
+    extras: [] as Component[],
+  }
 }
 
-export function routedAt(m:Model, block:number) {
-  return block>0 && block<=m.layers && m.experts>1 && (!m.kimi || block>1)
+export function routedAt(m: Model, block: number) {
+  return block > 0 && block <= m.layers && m.experts > 1 && (!m.kimi || block > 1)
 }
 
-function blockLayout(m:Model,block:number) {
-  const d=m.width
-  const bias=Number(m.affine)
-  const norm=d*(1+bias)
-  const a=attentionLayout(m,block)
-  const queries=a.qRows*(a.qCols+bias)
-  const kv=(a.kRows+a.vRows)*(a.kvCols+bias)
-  const mix=(m.heads*a.vRows+bias)*d
-  const attention=m.heads*queries+m.kv*kv+mix+lengthOf(a.extras)
-  const routed=routedAt(m,block)
-  const hidden=m.kimi && !routed ? m.kimi.dense : m.hidden
-  const shared=routed ? m.kimi?.shared??0 : 0
-  const input=routed ? m.kimi?.expertWidth??d : d
-  const feedExtras=m.kimi ? kimiFeed(m,block) : []
-  const expert=(input+bias)*hidden*(m.affine?1:2)+(hidden+bias)*input
-  const router=routed?m.experts*d:0
-  const feed=expert*(routed?m.experts:1)+shared*3*d*hidden+router+lengthOf(feedExtras)
-  const total=2*norm+attention+feed
-  const inactive=routed?(m.experts-m.active)*expert:0
-  return {block, a, attention, norm, mix, routed, hidden, shared, input, expert, router, feedExtras, feed, total, inactive}
+function blockLayout(m: Model, block: number) {
+  const d = m.width
+  const bias = Number(m.affine)
+  const norm = d * (1 + bias)
+  const a = attentionLayout(m, block)
+  const queries = a.qRows * (a.qCols + bias)
+  const kv = (a.kRows + a.vRows) * (a.kvCols + bias)
+  const mix = (m.heads * a.vRows + bias) * d
+  const attention = m.heads * queries + m.kv * kv + mix + lengthOf(a.extras)
+  const routed = routedAt(m, block)
+  const hidden = m.kimi && !routed ? m.kimi.dense : m.hidden
+  const shared = routed ? (m.kimi?.shared ?? 0) : 0
+  const input = routed ? (m.kimi?.expertWidth ?? d) : d
+  const feedExtras = m.kimi ? kimiFeed(m, block) : []
+  const expert = (input + bias) * hidden * (m.affine ? 1 : 2) + (hidden + bias) * input
+  const router = routed ? m.experts * d : 0
+  const feed = expert * (routed ? m.experts : 1) + shared * 3 * d * hidden + router + lengthOf(feedExtras)
+  const total = 2 * norm + attention + feed
+  const inactive = routed ? (m.experts - m.active) * expert : 0
+  return {
+    block,
+    a,
+    attention,
+    norm,
+    mix,
+    routed,
+    hidden,
+    shared,
+    input,
+    expert,
+    router,
+    feedExtras,
+    feed,
+    total,
+    inactive,
+  }
 }
-export type BlockLayout=ReturnType<typeof blockLayout>
+export type BlockLayout = ReturnType<typeof blockLayout>
 
-function summarize(m:Model) {
-  const norm=m.width*(1+Number(m.affine))
-  const vision=m.kimi?.hybrid?visionTotal:0
-  const embedding=m.width*(m.vocab+m.positions)+vision
-  const output=norm+(m.tied?0:m.width*m.vocab)+lengthOf(finalRouting(m))
-  const blocks=Array.from({length:m.layers},(_,i)=>blockLayout(m,i+1))
-  const starts=[0,embedding]
-  for (const b of blocks) starts.push(starts.at(-1)!+b.total)
-  const total=starts.at(-1)!+output
+function summarize(m: Model) {
+  const norm = m.width * (1 + Number(m.affine))
+  const vision = m.kimi?.hybrid ? visionTotal : 0
+  const embedding = m.width * (m.vocab + m.positions) + vision
+  const output = norm + (m.tied ? 0 : m.width * m.vocab) + lengthOf(finalRouting(m))
+  const blocks = Array.from({ length: m.layers }, (_, i) => blockLayout(m, i + 1))
+  const starts = [0, embedding]
+  for (const b of blocks) starts.push(starts.at(-1)! + b.total)
+  const total = starts.at(-1)! + output
   // Whole shared text tables are included, even for a single-row lookup.
-  const active=total-vision-blocks.reduce((n,b)=>n+b.inactive,0)
-  return {norm,embedding,vision,output,blocks,starts,total,active}
+  const active = total - vision - blocks.reduce((n, b) => n + b.inactive, 0)
+  return { norm, embedding, vision, output, blocks, starts, total, active }
 }
 
 // Only keep structural descriptors. Even Kimi's 82,432 routed experts share
 // the same small set of shapes. Never allocate a tensor to compute its size.
-const summaries=new WeakMap<Model,ReturnType<typeof summarize>>()
-export function counts(m:Model) {
-  let result=summaries.get(m)
-  if(!result) {
-    result=summarize(m)
-    summaries.set(m,result)
+const summaries = new WeakMap<Model, ReturnType<typeof summarize>>()
+export function counts(m: Model) {
+  let result = summaries.get(m)
+  if (!result) {
+    result = summarize(m)
+    summaries.set(m, result)
   }
   return result
 }
-export const models = [gpt,mixtral,llama,giant,pocket,kimi2,kimi31].sort((a,b)=>counts(a).total-counts(b).total)
-export const plateStart=(m:Model,plate:number)=>counts(m).starts[plate]
-export const blockAt=(m:Model,plate:number)=>counts(m).blocks[plate-1]
-export const activeSize=(m:Model)=>m.kimi?.reportedActive??counts(m).active
-export const tourBlock=(m:Model)=>m.kimi?.hybrid ? 48 : Math.ceil(m.layers/2)
+export const models = [gpt, mixtral, llama, giant, pocket, kimi2, kimi31].sort(
+  (a, b) => counts(a).total - counts(b).total,
+)
+export const plateStart = (m: Model, plate: number) => counts(m).starts[plate]
+export const blockAt = (m: Model, plate: number) => counts(m).blocks[plate - 1]
+export const activeSize = (m: Model) => m.kimi?.reportedActive ?? counts(m).active
+export const tourBlock = (m: Model) => (m.kimi?.hybrid ? 48 : Math.ceil(m.layers / 2))
 
 /** Dense projection work for a new token. Kimi counts just projection
  * matrices, excluding its recurrence, sparse token selection and cache math. */
 export function projectionWork(m: Model, prefix: number, loops = 1) {
-  const {width:d,heads,kv}=m
-  let total=0
+  const { width: d, heads, kv } = m
+  let total = 0
   for (const b of counts(m).blocks) {
-    const {a}=b
-    const qkvo=heads*a.qRows*a.qCols+kv*(a.kRows+a.vRows)*a.kvCols+heads*a.vRows*d
-    const experts=b.input*b.hidden*(m.affine?2:3)*(b.routed?m.active:1)
-    const extra = [...a.extras,...b.feedExtras].reduce((n,t)=>n+(t.kind==='map' ? t.rows*t.cols:0),0)
-    total+=qkvo+experts+b.router+3*b.shared*b.hidden*d+extra+(m.kimi?0:2*d*prefix)
+    const { a } = b
+    const qkvo = heads * a.qRows * a.qCols + kv * (a.kRows + a.vRows) * a.kvCols + heads * a.vRows * d
+    const experts = b.input * b.hidden * (m.affine ? 2 : 3) * (b.routed ? m.active : 1)
+    const extra = [...a.extras, ...b.feedExtras].reduce(
+      (n, t) => n + (t.kind === 'map' ? t.rows * t.cols : 0),
+      0,
+    )
+    total += qkvo + experts + b.router + 3 * b.shared * b.hidden * d + extra + (m.kimi ? 0 : 2 * d * prefix)
   }
-  return total*loops+d*m.vocab+finalRouting(m).filter(t=>t.kind==='map').reduce((n,t)=>n+t.rows*t.cols,0)
+  return (
+    total * loops +
+    d * m.vocab +
+    finalRouting(m)
+      .filter((t) => t.kind === 'map')
+      .reduce((n, t) => n + t.rows * t.cols, 0)
+  )
 }
 export const helloWork = (m: Model) => projectionWork(m, 1) + projectionWork(m, 2)

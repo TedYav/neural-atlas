@@ -32,6 +32,7 @@ const paths: Record<string, string> = {
   screen: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6m-3-4v4"/>',
   arrowUp: '<path d="M12 20V4m-6 6 6-6 6 6"/>',
   arrowBack: '<path d="M14 6 8 12l6 6"/>',
+  chain: '<path d="M9.5 14.5l5-5M11 6l1.8-1.8a5 5 0 017.1 7.1L18 13M13 18l-1.8 1.8a5 5 0 01-7-7L6 11"/>',
   link: '<path d="M14 4h6v6M20 4l-9 9m0-8H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/>',
 }
 

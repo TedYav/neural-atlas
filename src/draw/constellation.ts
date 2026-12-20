@@ -23,8 +23,8 @@ interface Strand {
 function clusterCount(m: Model, i: number) {
   return !i || i === m.layers + 1
     ? 9
-    : routedAt(m,i)
-      ? Math.min(64,m.experts)
+    : routedAt(m, i)
+      ? Math.min(64, m.experts)
       : m.layers < 8
         ? 12
         : m.layers < 50
@@ -48,8 +48,10 @@ function clusters(lens: Lens, state: Contents) {
   const last = Math.min(m.layers + 1, p.last + 1)
   for (let i = first; i <= last; i++) {
     const n = clusterCount(m, i)
-    const lit = routedAt(m,i) && state.routes ?
-      new Set(state.routes(i).map(j=>Math.floor(j*n/m.experts))) : undefined
+    const lit =
+      routedAt(m, i) && state.routes
+        ? new Set(state.routes(i).map((j) => Math.floor((j * n) / m.experts)))
+        : undefined
     const nodes: Cluster[] = []
     for (let j = 0; j < n; j++) {
       const id = 511 * i + j * 19
@@ -119,7 +121,7 @@ function glowNode(ctx: Pen, node: Cluster, color: RGB, key: number, nearby: bool
 }
 
 /** A sampled connectome view of the same sheets. Each cluster stands for
- * features in a block, or one routed expert on a sparse model. */
+ * features in a dense block or a group of one or more routed experts. */
 export function constellation(ctx: Pen, lens: Lens, state: Contents, quick: boolean) {
   const paths: Strand[][] = []
   const { groups, first, last } = clusters(lens, state)

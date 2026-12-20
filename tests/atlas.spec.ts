@@ -26,7 +26,7 @@ test.afterEach(async ({ page }) => {
 async function choose(page: Page, id: string) {
   await page.locator('#model').click()
   await page.locator(`button[data-model="${id}"]`).click()
-  await expect(page.locator('#model-name')).toHaveText(models.find(m=>m.id===id)!.name)
+  await expect(page.locator('#model-name')).toHaveText(models.find((m) => m.id === id)!.name)
 }
 async function seek(page: Page, time: number) {
   await page.locator('#seek').evaluate((slider: HTMLInputElement, v) => {
@@ -55,7 +55,7 @@ test('one offline page, all architectures, stable addresses and a round trip thr
   for (const model of models) {
     await choose(page, model.id)
     const stops = page.locator('#levels button')
-    for (let j = 1; j < await stops.count(); j++) {
+    for (let j = 1; j < (await stops.count()); j++) {
       await stops.nth(j).click()
       await expect(stops.nth(j)).toHaveAttribute('aria-current', 'step')
       await expect(page.locator('#in-frame')).toHaveText(/^[1-9][0-9,]* parameter/)
@@ -363,4 +363,130 @@ test('compact phones leave room for closing the experiment and for the selected 
   await seek(page, 32)
   await expect(page.locator('#memo .memo-note')).toBeVisible()
   await fits(page, '#memo')
+})
+
+test('ordered picker, addressed weight, copy link, local labels and exact block sizes', async ({ page }) => {
+  await page.locator('#model').click()
+  await expect(page.locator('#model-list [data-model] b')).toHaveText([
+    'Pocket GPT',
+    'GPT-2 Small',
+    'Mixtral 8×7B',
+    'Llama 3.1 405B',
+    'Kimi K2',
+    'Kimi K3.1 Pro',
+    'Atlas 10T',
+  ])
+  await page.keyboard.press('Escape')
+  // Use a private clipboard double. Browser tests never touch the system clipboard.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  const address = '47:04:E:83:227'
+  const trail = page.locator('.trail')
+  await page.goto(pageURL + '#giant/' + encodeURIComponent(address))
+  await expect(trail).toHaveAttribute('data-address', address)
+  await expect(trail.locator('b')).toHaveText(address.split(':'))
+  await expect(trail.locator('small')).toHaveText(['Block', 'Expert', 'Expand', 'Neuron', 'Weight'])
+  const value = await page.locator('.equation-card .value').innerText()
+  await page.locator('#share-place').click()
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-copied',
+    'https://tedyav.github.io/neural-atlas/#giant/' + address,
+  )
+  await trail.locator('.segment').nth(1).click()
+  await expect(trail).toHaveAttribute('data-address', '47:04')
+  await expect(page.locator('.subject')).toContainText('1,610,612,736')
+  await trail.locator('.segment').first().click()
+  await expect(trail).toHaveAttribute('data-address', '47')
+  await expect(page.locator('#part-scale')).toContainText('768×')
+  await page.locator('#part-scale').click()
+  await expect(page.locator('.part-column b')).toHaveText(['2,097,152', '1,610,612,736'])
+  await expect(page.locator('.part-column span').first()).toHaveText('0.002% of block')
+  const [a, b] = await page
+    .locator('.part-plot i')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))
+  // Allow for WebKit's CSS pixel rounding on very small squares.
+  expect(Math.abs(b / Math.sqrt(768) - a)).toBeLessThan(0.1)
+  await page.locator('[data-compare=block]').click()
+  await expect(page.locator('.part-column b')).toHaveText(['570,441,728', '103,080,280,064'])
+  await expect(page.locator('.part-column span')).toHaveText(['0.55% of block', '99.45% of block'])
+  await page.keyboard.press('Escape')
+  await page.locator('#levels button').last().click()
+  await expect(trail).toHaveAttribute('data-address', address)
+  await expect(page.locator('.equation-card .value')).toHaveText(value)
+  await page.goto(pageURL + '#giant/48:04:E:83:227')
+  await expect(trail).toHaveAttribute('data-address', '48:04:E:83:227')
+  await expect(page.locator('.equation-card .value')).not.toHaveText(value)
+  await page.goto(pageURL + '#giant/47:04:E:83:227')
+  await expect(page.locator('.equation-card .value')).toHaveText(value)
+})
+
+test('long addresses stay clear of the copy button on a compact phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  for (const path of [
+    'giant/47:04:E:83:227',
+    'kimi-k31/IN:IMG:27:QKV:1801:1024',
+    'kimi-k31/48:896:G:3072:3584',
+    'llama/OUT:L:128256:16384',
+  ]) {
+    await page.goto(pageURL + '#' + path)
+    await expect(page.locator('.trail')).toHaveAttribute('data-address', path.split('/')[1])
+    await frame(page)
+    for (const s of ['.trail .segment:last-of-type', '#share-place', '.subject', '.equation-card'])
+      await fits(page, s)
+    const last = (await page.locator('.trail .segment').last().boundingBox())!
+    const share = (await page.locator('#share-place').boundingBox())!
+    expect(last.y >= share.y + share.height - 0.5 || last.x + last.width <= share.x).toBeTruthy()
+    await expect(page.locator('.equation-card')).toContainText('Parameter')
+  }
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }),
+  )
+  await page.locator('#share-place').click()
+  await expect(page.locator('#place-url')).toHaveValue(
+    'https://tedyav.github.io/neural-atlas/#llama/OUT:L:128256:16384',
+  )
+})
+
+test('Kimi tours distinguish routed experts, shared experts and persistent memory', async ({ page }) => {
+  await page.goto(pageURL + '#kimi-k31/47:S02')
+  await expect(page.locator('#part-scale')).toContainText('Shared expert')
+  await page.locator('#part-scale').click()
+  await expect(page.locator('.part-column b').last()).toHaveText('66,060,288')
+  await page.locator('[data-compare="part"]').click()
+  await expect(page.locator('.part-column b').last()).toHaveText('33,030,144')
+  await page.keyboard.press('Escape')
+  await page.locator('button[data-mode=inference]').click()
+  await page.locator('#play-toggle').click()
+  await seek(page, 9)
+  await expect(page.locator('.expert-city b')).toHaveCount(896)
+  await expect(page.locator('.expert-city .on')).toHaveCount(16)
+  await expect(page.locator('#memo h3')).toContainText('2 shared')
+  await seek(page, 11)
+  await expect(page.locator('.cache-grid .memory')).toHaveCount(69)
+  await expect(page.locator('.cache-grid span:not(.memory)')).toHaveCount(24)
+  const slots = await page.locator('.cache-grid i').count()
+  await seek(page, 18)
+  await expect(page.locator('.cache-grid i')).toHaveCount(slots + 24)
+  await page.keyboard.press('Escape')
+  await page.locator('#hello').click()
+  await page.locator('#play-toggle').click()
+  await seek(page, 25)
+  await expect(page.locator('#beat-caption')).toContainText('512 compressed inputs')
+  await seek(page, 60)
+  await expect(page.locator('#result')).toHaveText('Hi!')
+  await page.keyboard.press('Escape')
+  await choose(page, 'kimi-k2')
+  await page.locator('button[data-mode=inference]').click()
+  await page.locator('#play-toggle').click()
+  await seek(page, 9)
+  await expect(page.locator('.expert-city b')).toHaveCount(384)
+  await expect(page.locator('.expert-city .on')).toHaveCount(8)
 })
