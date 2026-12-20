@@ -35,7 +35,7 @@ const measure = () => ({
   w: stage.clientWidth,
   h: stage.clientHeight,
   dpr: Math.min(2, devicePixelRatio),
-  playback: el('app').classList.contains('playing'),
+  playback: el('app').classList.contains('playing') && !el('app').classList.contains('cinema'),
 })
 const orbit = new Orbit()
 let anchor: { index: number; u: number; v: number; z?: number } | undefined
@@ -88,7 +88,7 @@ function frame(now: number) {
   const flight = !!lens.flight && lens.flight.pause === undefined
   const dt = last ? clamp((now - last) / 1000, 0, 0.5) : 0
   const turning = orbit.moving && (!orbit.spinning || (lens.cam.zoom <= 1.12 && !menu && !modal.open))
-  const animate = !!timeline?.playing || cinema || flight || gestures.active || turning
+  const animate = !!timeline?.playing || (cinema && !timeline) || flight || gestures.active || turning
   if (dirty || overlayDirty || quick || animate || dt >= 0.03) {
     last = now
     if (moving) seconds += Math.min(0.09, dt)
@@ -97,7 +97,13 @@ function frame(now: number) {
       const { e } = timeline
       const token = e.token
       const update = e.update
-      if (!modal.open && !menu) timeline.advance(dt)
+      if (!modal.open && !menu) {
+        const wasPlaying = timeline.playing
+        timeline.advance(dt)
+        // Replay the same experiment. A live training step commits at most
+        // once, no matter how many times the presentation loops.
+        if (wasPlaying && cinema && timeline.done) timeline.toggle()
+      }
       if (e.token !== token || e.update !== update) dirty = true
       state.token = e.token
       if (timeline.follow) {
@@ -106,7 +112,7 @@ function frame(now: number) {
         if (c.x !== lens.cam.x || c.y !== lens.cam.y || c.zoom !== lens.cam.zoom) dirty = true
         lens.cam = c
       }
-      updatePlayer(timeline, lens)
+      if (!cinema) updatePlayer(timeline, lens)
     } else if (cinema && !orbit.spinning) {
       driftTime += dt
       const { cam, path } = drift(lens, driftTime)
@@ -118,9 +124,10 @@ function frame(now: number) {
     }
     if (turning && orbit.tick(now, dt)) dirty = true
     state.orbit = orbit.pose
+    const content = cinema && state.layout === 'starfield' ? { ...state, labels: false } : state
     const active = gestures.active || flight || tracking || scrubbing || turning
     if (dirty || (quick && !active)) {
-      scene.draw(lens, state, active)
+      scene.draw(lens, content, active)
       hud.update(lens, state, cinema || !!timeline, !!timeline)
       updateOrbit()
       if ((!active || (turning && orbit.spinning && !gestures.active && !flight)) && !timeline && !cinema)
@@ -128,7 +135,7 @@ function frame(now: number) {
       dirty = false
       quick = active
     }
-    scene.animate(lens, state, timeline?.time ?? seconds, timeline?.motion)
+    scene.animate(lens, content, timeline?.time ?? seconds, timeline?.motion)
     overlayDirty = false
   }
   if (animate || (moving && !timeline) || quick) request()
@@ -569,7 +576,12 @@ function showExit() {
   exitTimer = window.setTimeout(() => el('leave-ambient').classList.add('faded'), 2600)
 }
 function ambient() {
-  leave()
+  if (timeline) {
+    closeMenu()
+    gestures.clear()
+    hover()
+    if (timeline.done) timeline.toggle()
+  } else leave()
   cinema = true
   el('app').classList.add('cinema')
   el('leave-ambient').innerHTML = icon('close') + 'Exit presentation'
@@ -580,7 +592,19 @@ function ambient() {
   resize()
   redraw()
 }
-el('leave-ambient').onclick = leave
+function exitPresentation() {
+  if (!timeline) {
+    leave()
+    return
+  }
+  cinema = false
+  clearTimeout(exitTimer)
+  el('app').classList.remove('cinema')
+  el('leave-ambient').hidden = true
+  resize()
+  redraw()
+}
+el('leave-ambient').onclick = exitPresentation
 document.addEventListener('pointermove', () => {
   if (cinema) showExit()
 })
@@ -589,7 +613,7 @@ canvas.addEventListener(
   (e) => {
     if (cinema) {
       e.stopImmediatePropagation()
-      leave()
+      exitPresentation()
     }
   },
   true,
@@ -771,9 +795,9 @@ el('playback').addEventListener('change', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (modal.open || e.metaKey || e.altKey || e.ctrlKey) return
-  if (cinema && ['Escape', ' '].includes(e.key)) {
+  if (cinema && (e.key === 'Escape' || e.key.toLowerCase() === 'p' || (!timeline && e.key === ' '))) {
     e.preventDefault()
-    leave()
+    exitPresentation()
     return
   }
   if (e.key === 'Escape') {
@@ -848,7 +872,7 @@ document.addEventListener('keydown', (e) => {
   else if (key === 'f') void fullscreen()
   else if (key === 'c' && !cinema) compare(modal, lens, state)
   else if (key === 'z' && !timeline && !cinema) autoZoom()
-  else if (key === 'p' && !timeline) cinema ? leave() : ambient()
+  else if (key === 'p' && !e.repeat) ambient()
   else if (key === '?') openInfo(false)
   else if (key === ' ') pause()
   else if (key.startsWith('arrow')) {

@@ -168,6 +168,8 @@ export function helpContent() {
     <div><dt>Jump or slide between scales</dt><dd>Bottom ruler</dd></div>
     <div><dt>Return to the model</dt><dd>0</dd></div>
     <div><dt>Toggle Starfield</dt><dd>S</dd></div>
+    <div><dt>Rotate the whole model in 3D</dt><dd>R, then drag</dd></div>
+    <div><dt>Pan while rotating</dt><dd>Shift + drag</dd></div>
     <div><dt>Compare model sizes</dt><dd>C</dd></div>
     <div><dt>Auto zoom in or back out</dt><dd>Z</dd></div>
     <div><dt>Presentation mode</dt><dd>P</dd></div>
@@ -175,6 +177,8 @@ export function helpContent() {
     <div><dt>Full screen</dt><dd>F</dd></div>
     <div><dt>Leave a tour or close</dt><dd>Esc</dd></div>
     </dl>
+    <p>In 3D, drag or use the arrow keys to look around. Choose Spin to let the camera orbit. Click a stage to go inside. It turns to face you as you zoom.</p>
+    <p>Press P during playback for an uninterrupted loop. Space pauses the signal. A training replay repeats the same update. Press P again or tap to bring the controls back.</p>
     <h3>What am I seeing?</h3>
     <p>Parameters are the numbers the model learns. During inference they stay fixed as the moving signal changes. During training the model adjusts them to reduce errors.</p>
     <p>In Starfield, sparks follow a sample of the connections. Mint traces a token through the model. Pink travels backward during training, then gold marks the update. In a mixture of experts, dim paths lead to experts the token skips.</p>
