@@ -2,11 +2,12 @@ import { beacon, contribution, wave, type Signal } from './activity.ts'
 import type { Region } from '../atlas.ts'
 import { clamp, noise, smooth, type Point } from '../math.ts'
 import { plateLimit, type Lens } from '../navigate.ts'
-import { FACE, type View } from '../view.ts'
+import { orbitView, pickSheet } from '../orbit.ts'
+import { FACE, type Projection, type View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
 import { constellation, sparks } from './constellation.ts'
 import { Wiring } from './wiring.ts'
-import { starfield, starlight } from './starfield.ts'
+import { pickStar, starfield, starlight } from './starfield.ts'
 import { contextDiagram } from './context.ts'
 import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
@@ -24,6 +25,7 @@ export function detailOpacity(lens: Lens) {
 }
 
 export class Scene {
+  private view?: Projection
   private wiring?: Wiring
   private crystals = new Crystals()
   private paths: ReturnType<typeof constellation> = []
@@ -54,8 +56,27 @@ export class Scene {
     )
   }
 
+  anchor(lens: Lens, state: Contents, pos: Point) {
+    const p = this.view
+    if (!p || detailOpacity(lens) > 0.45) return
+    if (state.layout === 'starfield') {
+      const q = pickStar(this.bands, pos, p.mobile ? 23 : 15)
+      if (q) return q.anchor ?? { index: clamp(q.stage, 0, lens.model.layers + 1), u: 0.5, v: 0.5 }
+    }
+    if (p.rotated) return pickSheet(p, pos)
+  }
+
+  target(lens: Lens, state: Contents, pos: Point) {
+    const hit = this.anchor(lens, state, pos)
+    if (hit) return lens.plate(hit.index)
+    if (this.view?.rotated && detailOpacity(lens) < 0.45) return
+    return targetAt(lens, pos)
+  }
+
   draw(lens: Lens, state: Contents, quick: boolean) {
-    const { model: m, view: v, p } = lens
+    const { model: m, view: v } = lens
+    const p = orbitView(lens, state.orbit)
+    this.view = p
     const t = detailOpacity(lens)
     const dpr = quick ? 1 : v.dpr
     if (
@@ -69,7 +90,7 @@ export class Scene {
     if (t < 1) {
       ctx.globalAlpha = 1 - t * t
       if (state.layout === 'starfield') this.bands = starfield(ctx, lens, p, state, quick)
-      else if (state.layout === 'stars') this.paths = constellation(ctx, lens, state, quick)
+      else if (state.layout === 'stars') this.paths = constellation(ctx, lens, state, quick, p)
       else overview(ctx, v, m, p, state.skin, quick, this.crystals)
       ctx.globalAlpha = 1
     }
@@ -78,7 +99,8 @@ export class Scene {
   }
 
   animate(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
-    const { view: v, model: m, p } = lens
+    const { view: v, model: m } = lens
+    const p = this.view ?? lens.p
     const ctx = this.flow
     ctx.clearRect(0, 0, v.w, v.h)
     const t = detailOpacity(lens)
@@ -86,9 +108,9 @@ export class Scene {
       ctx.globalAlpha = 1 - t
       if (state.layout === 'starfield') starlight(ctx, lens, p, this.bands, seconds, state.labels, motion)
       else {
-        if (state.layout === 'stars') sparks(ctx, lens, state, this.paths, seconds, motion)
+        if (state.layout === 'stars') sparks(ctx, lens, state, this.paths, seconds, p, motion)
         else energy(ctx, m, p, state.skin, seconds, motion?.pulse, motion?.reverse)
-        if (motion) wave(ctx, lens, state, motion, seconds)
+        if (motion) wave(ctx, lens, state, motion, seconds, p)
       }
       ctx.globalAlpha = 1
     }
@@ -104,10 +126,11 @@ export class Scene {
       beacon(
         ctx,
         lens,
+        p,
         motion?.reverse ? [255, 104, 151] : undefined,
         lens.flight?.auto && lens.flight.pause !== undefined ? lens.flight.pause * 0.001 : seconds,
       )
-    if (state.highlight) outline(ctx, lens, state.highlight, state.skin, state.layout === 'starfield')
+    if (state.highlight) outline(ctx, lens, state.highlight, state.skin, state.layout === 'starfield', p)
   }
 
   private inner(lens: Lens, state: Contents, seconds: number, motion?: Signal) {
@@ -145,13 +168,28 @@ export class Scene {
   }
 }
 
-function outline(ctx: Pen, lens: Lens, r: Region, skin: number, stars: boolean) {
-  const p = lens.p
+function outline(ctx: Pen, lens: Lens, r: Region, skin: number, stars: boolean, p: Projection) {
   const face = p.plate(r.plate)
   const b = screen(face, r.box)
   if (b.w > lens.view.w * 2 || b.h > lens.view.h * 2) return
   const c = colorAt(skin, r.plate / (lens.model.layers + 1))
   ctx.save()
+  if (p.rotated) {
+    const at = (u: number, v: number) => p.project(r.plate, u, v)
+    const q = at(0.5, 0.5)
+    if (stars) glow(ctx, q.x, q.y, Math.max(p.width, 32), p.height * 0.71, c, 0.34)
+    else {
+      ctx.beginPath()
+      for (const { x, y } of [at(0, 0), at(1, 0), at(1, 1), at(0, 1)]) ctx.lineTo(x, y)
+      ctx.closePath()
+      ctx.strokeStyle = ink([223, 236, 255], 0.86)
+      ctx.fillStyle = ink(c, 0.17)
+      ctx.stroke()
+      ctx.fill()
+    }
+    ctx.restore()
+    return
+  }
   const slope = face.skew / face.w
   ctx.transform(1, slope, 0, 1, 0, -(face.x + face.w / 2) * slope)
   if (stars && r.role !== 'weight') {

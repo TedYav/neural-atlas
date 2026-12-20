@@ -22,9 +22,8 @@ export function space(ctx: Pen, v: View, skin: number) {
 
 export function terminus(p: Projection, m: Model, output: boolean): Point {
   const side = output ? 1 : -1
-  const plate = p.plate(output ? m.layers + 1 : 0)
-  const dx = p.pitch * (m.layers + 1) * (p.mobile ? (m.layers < 5 ? 0.175 : 0.09) : 0.145)
-  return { x: plate.x + plate.w / 2 + side * dx, y: plate.y + plate.h / 2 + side * dx * p.slope }
+  const offset = (m.layers + 1) * (p.mobile ? (m.layers < 5 ? 0.175 : 0.09) : 0.145)
+  return p.project((output ? m.layers + 1 : 0) + side * offset, 0.5, 0.5)
 }
 
 function film(ctx: Pen, p: Plate, c: RGB, seed: number, detail: boolean, end: boolean) {
@@ -148,8 +147,8 @@ export class Crystals {
   private key = ''
   private base?: Projection
 
-  draw(ctx: Pen, v: View, m: Model, face: Plate, c: RGB, skin: number) {
-    const key = [v.w, v.h, v.dpr, skin, m.id].join(',')
+  draw(ctx: Pen, v: View, m: Model, face: Plate, c: RGB, skin: number, p: Projection) {
+    const key = [v.w, v.h, v.dpr, skin, m.id, p.rotated].join(',')
     if (key !== this.key) {
       this.key = key
       this.sheets.clear()
@@ -159,9 +158,9 @@ export class Crystals {
     let sheet = this.sheets.get(index)
     if (!sheet) {
       const original = this.base!.plate(index)
-      const width = clamp(original.w, 18, 186)
+      const width = p.rotated ? clamp(original.h * 0.72, 74, 253) : clamp(original.w, 18, 186)
       const height = clamp(original.h, 115, 490)
-      const x = Math.max(width * 0.7, 10)
+      const x = Math.max(width * (p.rotated ? 0.18 : 0.7), 10)
       const y = height * 0.2
       const canvas = document.createElement('canvas')
       const dpr = Math.min(
@@ -184,7 +183,10 @@ export class Crystals {
     const x = sheet.bleedX * w
     const y = sheet.bleedY * h
     ctx.save()
-    ctx.transform(1, face.skew / w, 0, 1, face.x, face.y - face.skew / 2)
+    const a = p.project(index, 0, 0),
+      b = p.project(index, 1, 0),
+      d = p.project(index, 0, 1)
+    ctx.transform((b.x - a.x) / w, (b.y - a.y) / w, (d.x - a.x) / h, (d.y - a.y) / h, a.x, a.y)
     ctx.drawImage(sheet.canvas, -x, -y, w + 2 * x, h + 2 * y)
     ctx.restore()
   }
@@ -211,10 +213,16 @@ export function overview(
   const high = !quick
   const detail = p.pitch > 20
   const qty = p.mobile ? 36 : high ? (detail ? 175 : 18) : detail ? 42 : 3
-  for (let i = p.first; i <= p.last + 1; i++) {
+  const reversed = p.rotated && p.project(0, 0.5, 0.5).z > p.project(n, 0.5, 0.5).z
+  const overlap = p.rotated
+    ? Math.min(1, p.pitch / Math.max(p.width, Math.abs(p.project(0, 0, 0).x - p.project(0, 1, 0).x)))
+    : 1
+  for (let step = p.first; step <= p.last + 1; step++) {
+    const i = reversed ? p.last + 1 - step : step
     const end = i === 0 || i === n + 1
     const c = colorAt(skin, (i - 0.5) / n)
     ctx.save()
+    if (p.rotated && !end) ctx.globalAlpha *= clamp(overlap ** 0.87, 0.045, 1) * (0.28 + 0.72 * p.spread)
     if (high) ctx.globalCompositeOperation = 'lighter'
     for (let j = 0; j < (end ? (p.mobile ? 58 : high ? 235 : 80) : qty); j++) {
       const f = filament(p, m, i, j)
@@ -228,7 +236,12 @@ export function overview(
       }
     }
     ctx.restore()
-    if (i <= p.last) cache.draw(ctx, v, m, p.plate(i), colorAt(skin, i / n), skin)
+    if (i <= p.last) {
+      const alpha = ctx.globalAlpha
+      ctx.globalAlpha *= Math.max(0.086, Math.sqrt(overlap))
+      cache.draw(ctx, v, m, p.plate(i), colorAt(skin, i / n), skin, p)
+      ctx.globalAlpha = alpha
+    }
   }
   for (const output of [false, true]) {
     const a = terminus(p, m, output)

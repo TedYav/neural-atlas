@@ -27,6 +27,7 @@ const white = rgb('#edf4ff')
 export type Layout = 'sheets' | 'stars' | 'starfield'
 
 export interface Contents {
+  orbit?: import('../orbit.ts').Angles
   layout: Layout
   playback: boolean
   token: number

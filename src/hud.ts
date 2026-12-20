@@ -154,7 +154,7 @@ export class Hud {
     ;(el('minus') as HTMLButtonElement).disabled = z <= 1.00001
     ;(el('plus') as HTMLButtonElement).disabled = z >= lens.last.cam.zoom * 1.799
     const key =
-      isHome && opts.labels && !cinematic
+      isHome && opts.labels && !cinematic && !opts.orbit
         ? [v.w, v.h, m.id, opts.skin, opts.layout, playback].join()
         : ''
     if (this.labels !== key) {
@@ -166,7 +166,7 @@ export class Hud {
     const identity = el('identity')
     identity.hidden = t === 1 || cinematic
     identity.style.opacity = String(1 - t)
-    el('gestures').hidden = !isHome || playback || cinematic || !opts.labels
+    el('gestures').hidden = !isHome || playback || cinematic || !opts.labels || !!opts.orbit
     this.scale(lens)
     const panel = el('inspector')
     panel.hidden = t < 0.8 || cinematic

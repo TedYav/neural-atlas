@@ -1,4 +1,5 @@
 const paths: Record<string, string> = {
+  orbit: '<circle cx="12" cy="12" r="7.25"/><path d="M5 11C-4 21 6 22 15 15S25 1 15 5"/><circle cx="18.7" cy="11.8" r="1.4" fill="currentColor"/>',
   stars: '<path d="M10 3c.9 6.9 1.5 8.4 8 9.5-6.5 1.1-7.1 2.6-8 9.5-.9-6.9-1.5-8.4-8-9.5C8.5 11.4 9.1 9.9 10 3Z"/><path d="M19 2v6m-3-3h6m-2 12v4m-2-2h4"/>',
   compass: '<circle cx="12" cy="12" r="9.25"/><path d="m16.3 7.7-2.6 6-6 2.6 2.6-6z"/>',
   pulse: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',

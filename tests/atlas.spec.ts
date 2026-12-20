@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { models } from '../src/models.ts'
+import { gpt, models } from '../src/models.ts'
+import { orbitView } from '../src/orbit.ts'
+import { starPosition, section } from '../src/draw/starfield.ts'
+import { Lens } from '../src/navigate.ts'
 
 const pageURL = new URL('../dist/index.html', import.meta.url).href
 const errors = new WeakMap<Page, string[]>()
@@ -669,4 +672,143 @@ test('paused Starfield playback keeps the same paths on rewind and reverses colo
   expect(backward.red).toBeGreaterThan(backward.green)
   await page.keyboard.press('Escape')
   await expect(page.locator('#starfield')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('each overview supports rotation by pointer and keyboard, returning to its own flat view', async ({
+  page,
+}) => {
+  const bounds = (await page.locator('#flow').boundingBox())!
+  const x = bounds.width * 0.5,
+    y = bounds.y + bounds.height * 0.5
+  for (const layout of ['sheets', 'starfield', 'stars']) {
+    await page.locator('#display').click()
+    await page.locator('[data-layout="' + layout + '"]').click()
+    await page.keyboard.press('Escape')
+    const flat = await pixels(page, '#network')
+    await page.keyboard.press('r')
+    await expect(page.locator('#orbit')).toHaveAttribute('aria-pressed', 'true')
+    const start = await pixels(page, '#network')
+    expect(start.hash).not.toBe(flat.hash)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 149, y - 80, { steps: 9 })
+    await page.mouse.up()
+    const tilted = await pixels(page, '#network')
+    expect(tilted.hash).not.toBe(start.hash)
+    expect(tilted.bright).toBeGreaterThan(15)
+    await expect(page.locator('#readout')).toHaveText('1.0×')
+    await page.keyboard.press('ArrowRight')
+    expect((await pixels(page, '#network')).hash).not.toBe(tilted.hash)
+    await page.locator('#straighten').click()
+    await page.keyboard.press('r')
+    await expect(page.locator('#orbit-tools')).toBeHidden()
+    await expect(page.locator('#annotations .index')).toHaveCount(gpt.layers)
+    // Rebuilding the crystal textures can move anti-aliased edge pixels
+    // across a color threshold in WebKit. Compare the covered area.
+    const restored = await pixels(page, '#network')
+    expect(Math.abs(restored.bright / flat.bright - 1)).toBeLessThan(0.02)
+  }
+})
+
+test('a 3D link, a picked star, and a round trip to a single scalar keep their place', async ({ page }) => {
+  const appearance = '?view=starfield&palette=ember&orbit=131,17'
+  await page.goto(pageURL + '#gpt2' + appearance)
+  await expect(page.locator('#orbit-tools')).toBeVisible()
+  await expect(page.locator('#starfield')).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }),
+  )
+  await page.locator('#share-model').click()
+  await expect(page.locator('#place-url')).toHaveValue(
+    'https://tedyav.github.io/neural-atlas/#gpt2' + appearance,
+  )
+  await page.keyboard.press('Escape')
+  const box = (await page.locator('#flow').boundingBox())!
+  const l = new Lens(gpt, { w: box.width, h: box.height, dpr: 1 })
+  const p = orbitView(l, { yaw: (131 * Math.PI) / 180, pitch: (17 * Math.PI) / 180 })
+  const star = starPosition(p, gpt, 9, 14, section(gpt, 9).count)
+  const x = star.x + box.x,
+    y = star.y + box.y
+  await page.mouse.move(x, y)
+  await expect(page.locator('#hint')).toContainText('Block 09')
+  await page.mouse.click(x, y)
+  await expect(page.locator('.trail')).toHaveAttribute('data-address', '09')
+  await expect(page.locator('#orbit-tools')).toBeHidden()
+  await page.locator('#levels button').last().click()
+  await expect(page.locator('.equation-card .value')).toBeVisible()
+  const at = await page.locator('.trail').getAttribute('data-address')
+  const scalar = await page.locator('.equation-card .value').innerText()
+  await expect(page).toHaveURL(pageURL + '#gpt2/' + at + appearance)
+  await page.reload()
+  await expect(page.locator('.trail')).toHaveAttribute('data-address', at!)
+  await expect(page.locator('.equation-card .value')).toHaveText(scalar)
+  await page.keyboard.press('0')
+  await expect(page.locator('#orbit-tools')).toBeVisible()
+  await page.mouse.move(x, y)
+  await page.mouse.wheel(0, -400)
+  await expect(page.locator('.trail')).toHaveAttribute('data-address', '09')
+  await page.keyboard.press('0')
+  await page.goto(pageURL + '#giant/47')
+  await expect(page.locator('#starfield')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.trail')).toHaveAttribute('data-address', '47')
+})
+
+test('spin respects reduced motion on load and stops when the user rotates by hand', async ({ page }) => {
+  await page.goto(pageURL + '#mixtral?view=starfield&orbit=spin')
+  const spin = page.locator('#spin')
+  await expect(spin).toHaveAttribute('aria-pressed', 'false')
+  await spin.click()
+  await expect(spin).toHaveAttribute('aria-pressed', 'true')
+  const moving = await pixels(page, '#network')
+  expect((await pixels(page, '#network')).hash).not.toBe(moving.hash)
+  await page.mouse.move(600, 485)
+  await page.mouse.down()
+  await page.mouse.move(555, 510, { steps: 4 })
+  await page.mouse.up()
+  await expect(spin).toHaveAttribute('aria-pressed', 'false')
+  const fixed = await pixels(page, '#network')
+  expect(await pixels(page, '#network')).toEqual(fixed)
+  await spin.click()
+  await page.keyboard.press('p')
+  await expect(page.locator('#orbit-tools')).toBeHidden()
+  await expect(page.locator('#top')).toBeHidden()
+  const cinema = await pixels(page, '#network')
+  expect((await pixels(page, '#network')).hash).not.toBe(cinema.hash)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#orbit-tools')).toBeVisible()
+})
+
+test('one-finger orbit and a two-finger pinch stay separate on a phone', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Uses native multitouch injection.')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(pageURL + '#mixtral?view=starfield&orbit=42,-8')
+  const dev = await context.newCDPSession(page)
+  await dev.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+  const move = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    touchPoints: { x: number; y: number; id: number }[],
+  ) => dev.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const before = await pixels(page, '#network')
+  await move('touchStart', [{ x: 155, y: 440, id: 1 }])
+  for (let i = 0; i < 6; i++) await move('touchMove', [{ x: 155 + i * 14, y: 440 + i * 4, id: 1 }])
+  await move('touchEnd', [])
+  expect((await pixels(page, '#network')).hash).not.toBe(before.hash)
+  await expect(page.locator('#readout')).toHaveText('1.0×')
+  const touches = (r: number) => [
+    { x: 195 - r, y: 432, id: 1 },
+    { x: 195 + r, y: 432, id: 2 },
+  ]
+  await move('touchStart', touches(35))
+  for (let r = 45; r <= 135; r += 10) await move('touchMove', touches(r))
+  await move('touchEnd', [])
+  await expect(page.locator('#readout')).toHaveText(/3\.9×/)
+  await expect(page.locator('#orbit-tools')).toBeHidden()
+  await page.locator('#levels button').last().click()
+  await expect(page.locator('.equation-card')).toBeVisible()
+  await page.locator('#reset').click()
+  await expect(page.locator('#orbit-tools')).toBeVisible()
 })

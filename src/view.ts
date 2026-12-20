@@ -76,6 +76,8 @@ export function projection(m: Model, v: View, cam: Camera) {
   const last = Math.min(m.layers + 1, Math.floor(cam.x + cx / pitch + 0.6))
   return {
     plate,
+    rotated: false,
+    spread: 1,
     project,
     at,
     first,

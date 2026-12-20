@@ -4,6 +4,7 @@ interface Handlers {
   stopMotion(): void
   zoom(factor: number, at: Point): void
   pan(dx: number, dy: number): void
+  orbit?(dx: number, dy: number): boolean
   tap(at: Point): void
   hover(at?: Point): void
   requestFrame(): void
@@ -54,7 +55,9 @@ export class Gestures {
       if (!moved) return
       this.dragging = true
       if (fingers.size === 1) {
-        h.pan(pos.x - last.x, pos.y - last.y)
+        const dx = pos.x - last.x,
+          dy = pos.y - last.y
+        if (e.shiftKey || !h.orbit?.(dx, dy)) h.pan(dx, dy)
       } else if (fingers.size === 2) {
         const other = Array.from(fingers.entries()).find(([id]) => id !== e.pointerId)![1]
         const a = midpoint(last, other)

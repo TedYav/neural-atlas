@@ -15,6 +15,7 @@ const white: RGB = [241, 248, 255]
 const tau = Math.PI * 2
 
 export interface Star extends Point {
+  anchor?: { index: number; u: number; v: number; z: number }
   stage: number
   seed: number
   power: number
@@ -60,7 +61,7 @@ export function starPosition(p: Projection, m: Model, i: number, j: number, coun
   const z = radius * Math.sin(theta)
   const u = 0.5 + 0.56 * (noise(key + 1) - 0.5) + 0.26 * z
   const v = 0.5 + y + 0.074 * Math.sin(t * tau * 1.76 + 3.3 * z) + 0.051 * (noise(key + 2) - 0.5)
-  return p.project(i, u, v, z)
+  return { ...p.project(i, u, v, z), anchor: { index: i, u, v, z } }
 }
 
 export function stars(lens: Lens, p: Projection, state: Contents, i: number): Star[] {
@@ -91,6 +92,22 @@ export function stars(lens: Lens, p: Projection, state: Contents, i: number): St
     nodes.push({ ...point, depth: point.z, stage: i, seed, power })
   }
   return nodes
+}
+
+export function pickStar(bands: Band[], pos: Point, radius: number) {
+  let closest: Star | undefined
+  let score = radius ** 2
+  for (const band of bands) {
+    for (const q of band.stars) {
+      const d = (q.x - pos.x) ** 2 + (q.y - pos.y) ** 2
+      const cost = d / (1 + Math.max(-0.4, q.depth * 0.44))
+      if (cost < score) {
+        closest = q
+        score = cost
+      }
+    }
+  }
+  return closest
 }
 
 function trace(ctx: Pen, { a, b, dx, dy, bow }: Thread) {
@@ -158,7 +175,7 @@ function connect(
       }
     }
     ctx.lineWidth = k ? 0.56 : 0.87
-    const alpha = edge ? 0.28 : (k ? 0.19 : 0.45) * crowded
+    const alpha = (edge ? 0.28 : (k ? 0.19 : 0.45) * crowded) * (0.24 + 0.76 * p.spread)
     ctx.strokeStyle = ink(color, alpha * (state.playback ? 0.34 : 1))
     ctx.stroke()
   }
@@ -241,6 +258,8 @@ export function starfield(ctx: Pen, lens: Lens, p: Projection, state: Contents, 
   const scale = clamp(Math.sqrt(p.height * p.pitch) / 11, 3, 21)
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
+  const exposure = 0.49 + 0.51 * smooth(0, 0.65, p.spread)
+  ctx.globalAlpha *= exposure
   for (let i = p.first; i <= p.last + 1; i++) {
     const next = stars(lens, p, state, i)
     const a = center(i - 1),
@@ -250,7 +269,9 @@ export function starfield(ctx: Pen, lens: Lens, p: Projection, state: Contents, 
     const color = colorAt(state.skin, i / (m.layers + 1))
     if (i <= p.last) {
       const r = Math.min(view.w * 0.32, p.pitch * 2.25)
-      glow(ctx, b.x, b.y, r, p.height * 0.76, color, state.playback ? 0.035 : 0.075)
+      const mist =
+        (state.playback ? 0.035 : 0.075) * (p.rotated ? clamp(Math.abs(a.x - b.x) / p.pitch, 0.025, 1) : 1)
+      glow(ctx, b.x, b.y, r, p.height * 0.76, color, mist)
       const s = scale * clamp(Math.sqrt(36 / next.length), 0.9, 1.35)
       if (quick && s < 7.5) {
         // A moving overview can have thousands of stars. Batch the pinpoints
@@ -268,6 +289,7 @@ export function starfield(ctx: Pen, lens: Lens, p: Projection, state: Contents, 
     bands.push({ index: i, stars: next, color, center: b, paths })
     prev = next
   }
+  ctx.globalAlpha /= exposure
   for (const output of [false, true]) {
     const a = terminus(p, m, output),
       c = colorAt(state.skin, Number(output))
@@ -317,6 +339,7 @@ export function starlight(
   if (signal?.cache) memory(ctx, lens, p, signal)
   if (signal && signal.loops > 1) loopback(ctx, lens, p, signal)
   const small = clamp(lens.view.w / 900, 0.54, 1)
+  const intensity = clamp(p.height / 260, 0.48, 1) * (0.55 + 0.45 * p.spread)
   const back = signal?.reverse
   const updating = signal && signal.pulse < 0
   const phase = signal ? signal.pulse : (seconds * 0.074) % 1
@@ -340,16 +363,16 @@ export function starlight(
         ctx,
         center.x,
         center.y,
-        size * 1.75,
-        Math.min(260, lens.view.h * 0.32),
+        size * 1.75 + 30 * (1 - p.spread),
+        Math.min(260, p.height * 0.7),
         c,
-        strength * (signal ? 0.14 : 0.08),
+        strength * (signal ? 0.14 : 0.08) * intensity,
       )
       for (const q of stars) {
         if (q.power <= 0 || (!signal && noise(q.seed + 754) < 0.72)) continue
         const r = clamp(0.35 * size, 7, 18) * (0.68 + 0.62 * noise(q.seed + 35))
         const pulse = 0.76 + 0.24 * Math.sin(seconds * 3.1 + q.seed)
-        shine(ctx, q.x, q.y, r * 1.25, c, strength * q.power * pulse * (signal ? 1 : 0.58))
+        shine(ctx, q.x, q.y, r * 1.25, c, strength * q.power * pulse * (signal ? 1 : 0.58) * intensity)
       }
     }
     if (updating || signal?.returning !== undefined) continue
@@ -358,7 +381,7 @@ export function starlight(
       ctx.beginPath()
       for (const path of paths) if (path.a.power * path.b.power > 0.17) trace(ctx, path)
       ctx.lineWidth = 1.2
-      ctx.strokeStyle = ink(c, strength * (paths.length > 26 ? 0.31 : 0.76))
+      ctx.strokeStyle = ink(c, strength * (paths.length > 26 ? 0.25 : 0.76) * intensity)
       ctx.stroke()
     }
     const skip = Math.max(1, Math.ceil((paths.length * gaps) / (signal ? 1700 : 530)))
