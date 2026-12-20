@@ -1,3 +1,4 @@
+import { into, type Region } from '../atlas.ts'
 import { clamp, lerp, noise, smooth, type Point } from '../math.ts'
 import { blockAt, routedAt, type Model } from '../models.ts'
 import type { Lens } from '../navigate.ts'
@@ -16,6 +17,7 @@ const tau = Math.PI * 2
 
 export interface Star extends Point {
   anchor?: { index: number; u: number; v: number; z: number }
+  slot: number
   stage: number
   seed: number
   power: number
@@ -67,7 +69,7 @@ export function starPosition(p: Projection, m: Model, i: number, j: number, coun
 export function stars(lens: Lens, p: Projection, state: Contents, i: number): Star[] {
   const m = lens.model
   if (i === -1 || i === m.layers + 2) {
-    return [{ ...terminus(p, m, i > 0), seed: 0, power: 1, stage: i, depth: 1 }]
+    return [{ ...terminus(p, m, i > 0), seed: 0, power: 1, slot: -1, stage: i, depth: 1 }]
   }
   const { count, routed, lit } = section(m, i, state.routes?.(i))
   // Pocket's 24 feedforward features are small enough to show individually.
@@ -89,7 +91,7 @@ export function stars(lens: Lens, p: Projection, state: Contents, i: number): St
           : live === undefined
             ? 0.16 + 0.84 * noise(seed + state.token * 2027) ** 2
             : 0.05 + 0.95 * Math.tanh(Math.abs(live))
-    nodes.push({ ...point, depth: point.z, stage: i, seed, power })
+    nodes.push({ ...point, depth: point.z, slot: j, stage: i, seed, power })
   }
   return nodes
 }
@@ -100,7 +102,7 @@ export function pickStar(bands: Band[], pos: Point, radius: number) {
   for (const band of bands) {
     for (const q of band.stars) {
       const d = (q.x - pos.x) ** 2 + (q.y - pos.y) ** 2
-      const cost = d / (1 + Math.max(-0.4, q.depth * 0.44))
+      const cost = d / (1 + Math.max(-0.4, q.depth * 0.44)) + (q.power === 0 ? 4 : 0)
       if (cost < score) {
         closest = q
         score = cost
@@ -108,6 +110,63 @@ export function pickStar(bands: Band[], pos: Point, radius: number) {
     }
   }
   return closest
+}
+
+/** A feature in a live block or an individual expert has an exact map
+ * address. For a group, expose its range and open the bank unless playback
+ * has singled out exactly one expert within that range. */
+export function starHit(
+  lens: Lens,
+  state: Contents,
+  star: Star,
+): { node: Region; star: Star; note?: string } {
+  const { model: m } = lens
+  const { stage, slot } = star
+  const root = lens.plate(clamp(stage, 0, m.layers + 1))
+  if (root.role !== 'layer') return { node: root, star }
+  const feed = root.children[1]
+  if (m.data === 'live') {
+    const up = feed.children[1],
+      down = feed.children[2].tensor!
+    const value = state.inspect?.(down, down.start + slot).signal
+    const note = value === undefined ? undefined : 'After GELU · ' + value.toFixed(5)
+    return { node: into(up, slot)[1], star, note }
+  }
+  const { routed } = section(m, stage)
+  if (!routed) return { node: root, star }
+  if (slot >= routed) {
+    const node = feed.children.find((n) => n.role === 'shared' && n.index === slot - routed)!
+    return { node, star, note: 'Shared · always active' }
+  }
+  const from = Math.ceil((slot * m.experts) / routed),
+    end = Math.ceil(((slot + 1) * m.experts) / routed)
+  const active = state.routes?.(stage).filter((i) => i >= from && i < end)
+  const index = end - from === 1 ? from : active?.length === 1 ? active[0] : undefined
+  const node = index === undefined ? feed : feed.children[feed.children.length - m.experts + index]
+  const status = active
+    ? active.length
+      ? active.length === 1
+        ? 'Active for this token'
+        : active.length + ' active for this token'
+      : 'Idle for this token'
+    : undefined
+  const group = end - from > 1 ? 'Experts ' + (from + 1) + '–' + end : undefined
+  return { node, star, note: [group, status].filter(Boolean).join(' · ') }
+}
+
+export function focusStar(lens: Lens, bands: Band[]) {
+  const { path, model: m } = lens
+  const stage = path[0].plate
+  const band = bands.find((b) => b.index === stage)
+  if (!band) return
+  const expert = path.find((n) => n.role === 'expert' || n.role === 'shared')
+  if (expert) {
+    const { routed } = section(m, stage)
+    return band.stars[
+      expert.role === 'shared' ? routed + expert.index : Math.floor((expert.index * routed) / m.experts)
+    ]
+  }
+  if (m.data === 'live' && path.at(-2)?.tensor?.kind === 'up') return band.stars[path.at(-2)!.index]
 }
 
 function trace(ctx: Pen, { a, b, dx, dy, bow }: Thread) {
@@ -336,7 +395,12 @@ export function starlight(
   signal?: Signal,
 ) {
   const gaps = lens.model.layers + 3
-  if (signal?.cache) memory(ctx, lens, p, signal)
+  if (signal?.cache && labels) {
+    ctx.save()
+    ctx.globalAlpha *= smooth(0.03, 0.3, p.spread)
+    memory(ctx, lens, p, signal)
+    ctx.restore()
+  }
   if (signal && signal.loops > 1) loopback(ctx, lens, p, signal)
   const small = clamp(lens.view.w / 900, 0.54, 1)
   const intensity = clamp(p.height / 260, 0.48, 1) * (0.55 + 0.45 * p.spread)
@@ -366,7 +430,7 @@ export function starlight(
         size * 1.75 + 30 * (1 - p.spread),
         Math.min(260, p.height * 0.7),
         c,
-        strength * (signal ? 0.14 : 0.08) * intensity,
+        strength * (signal ? 0.14 : 0.08) * intensity * (updating ? 0.5 * p.spread : 1),
       )
       for (const q of stars) {
         if (q.power <= 0 || (!signal && noise(q.seed + 754) < 0.72)) continue

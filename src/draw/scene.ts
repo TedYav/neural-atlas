@@ -7,7 +7,7 @@ import { FACE, type Projection, type View } from '../view.ts'
 import { colorAt, ink, type RGB } from './color.ts'
 import { constellation, sparks } from './constellation.ts'
 import { Wiring } from './wiring.ts'
-import { pickStar, starfield, starlight } from './starfield.ts'
+import { focusStar, pickStar, starfield, starHit, starlight, type Star } from './starfield.ts'
 import { contextDiagram } from './context.ts'
 import { details, screen, type Contents } from './details.ts'
 import { Crystals, energy, overview, space } from './overview.ts'
@@ -59,21 +59,31 @@ export class Scene {
     )
   }
 
-  anchor(lens: Lens, state: Contents, pos: Point) {
+  private pick(lens: Lens, state: Contents, pos: Point) {
     const p = this.view
     if (!p || this.model !== lens.model || detailOpacity(lens, !!state.orbit) > 0.45) return
     if (state.layout === 'starfield') {
-      const q = pickStar(this.bands, pos, p.mobile ? 23 : 15)
-      if (q) return q.anchor ?? { index: clamp(q.stage, 0, lens.model.layers + 1), u: 0.5, v: 0.5 }
+      const star = pickStar(this.bands, pos, p.mobile ? 23 : 15)
+      if (star)
+        return {
+          star,
+          anchor: star.anchor ?? { index: clamp(star.stage, 0, lens.model.layers + 1), u: 0.5, v: 0.5 },
+        }
     }
-    if (p.rotated) return pickSheet(p, pos)
+    if (p.rotated) return { anchor: pickSheet(p, pos) }
   }
 
-  target(lens: Lens, state: Contents, pos: Point) {
-    const hit = this.anchor(lens, state, pos)
-    if (hit) return lens.plate(hit.index)
-    if (this.view?.rotated && detailOpacity(lens, !!state.orbit) < 0.45) return
-    return targetAt(lens, pos)
+  anchor(lens: Lens, state: Contents, pos: Point) {
+    return this.pick(lens, state, pos)?.anchor
+  }
+
+  target(lens: Lens, state: Contents, pos: Point): { node: Region; star?: Star; note?: string } | undefined {
+    const hit = this.pick(lens, state, pos)
+    if (hit?.star) return starHit(lens, state, hit.star)
+    if (hit?.anchor) return { node: lens.plate(hit.anchor.index) }
+    if (hit) return
+    const node = targetAt(lens, pos)
+    if (node) return { node }
   }
 
   draw(lens: Lens, state: Contents, quick: boolean) {
@@ -133,8 +143,18 @@ export class Scene {
         p,
         motion?.reverse ? [255, 104, 151] : undefined,
         lens.flight?.auto && lens.flight.pause !== undefined ? lens.flight.pause * 0.001 : seconds,
+        state.layout === 'starfield' && t < 1 ? focusStar(lens, this.bands) : undefined,
+        t,
       )
-    if (state.highlight) outline(ctx, lens, state.highlight, state.skin, state.layout === 'starfield', p)
+    if (state.selectedStar) {
+      const q = state.selectedStar
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, 9, 0, Math.PI * 2)
+      ctx.strokeStyle = '#defaffa6'
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+    } else if (state.highlight)
+      outline(ctx, lens, state.highlight, state.skin, state.layout === 'starfield', p)
   }
 
   private inner(lens: Lens, state: Contents, seconds: number, motion?: Signal) {

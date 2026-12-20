@@ -259,7 +259,7 @@ export class Hud {
     el('scale').style.setProperty('--progress', `${((index + t) / n) * 100}%`)
   }
 
-  hint(lens: Lens, target?: Region, x = 0, y = 0, contents?: Contents) {
+  hint(lens: Lens, target?: Region, x = 0, y = 0, contents?: Contents, note?: string) {
     const h = el('hint')
     h.hidden = !target
     if (!target) return
@@ -288,7 +288,7 @@ export class Hud {
         : ''
     html(
       'hint',
-      `<b>${name}${result}</b>${place}<span>${inspectText(target)}</span>${dims}${explain}${product}`,
+      `<b>${name}${result}</b>${place}<span>${inspectText(target)}</span>${note ? `<p>${note}</p>` : ''}${dims}${explain}${product}`,
     )
     const right = lens.view.w - h.offsetWidth - 10
     const bottom = lens.view.h - h.offsetHeight - 8

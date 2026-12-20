@@ -40,6 +40,7 @@ export interface Contents {
   route?: (layer: number, expert: number) => boolean
   routes?: (layer: number) => number[]
   highlight?: Region
+  selectedStar?: import('../math.ts').Point
 }
 
 interface Context extends Contents {

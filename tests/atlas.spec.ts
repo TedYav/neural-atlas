@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { gpt, models } from '../src/models.ts'
+import { gpt, mixtral, pocket, models } from '../src/models.ts'
 import { orbitView } from '../src/orbit.ts'
 import { starPosition, section } from '../src/draw/starfield.ts'
 import { Lens } from '../src/navigate.ts'
@@ -875,5 +875,39 @@ test('continuous spin never replaces an incoming address with the old model', as
     await expect(page.locator('#model-name')).toHaveText(models.find((m) => m.id === after)!.name)
     await expect(page).toHaveURL(pageURL + hash)
     await expect(page.locator('#spin')).toHaveAttribute('aria-pressed', 'false')
+  }
+})
+
+test('select a routed expert or a live neuron by its star in 3D', async ({ page }) => {
+  for (const [m, i, j, address] of [
+    [mixtral, 16, 2, '16:03'],
+    [pocket, 1, 12, '01:E:13'],
+  ] as const) {
+    await page.goto(pageURL + '#' + m.id + '?view=starfield&orbit=31,-12')
+    await expect(page.locator('#orbit-tools')).toBeVisible()
+    if (m === mixtral) {
+      await page.locator('button[data-mode="inference"]').click()
+      await page.locator('#play-toggle').click()
+      await seek(page, 9)
+      await expect(page.locator('.expert-city .on').first()).toHaveText('3')
+    }
+    const { width, height, y } = (await page.locator('#flow').boundingBox())!
+    const lens = new Lens(m, { w: width, h: height, dpr: 1, playback: m === mixtral })
+    const q = starPosition(
+      orbitView(lens, { yaw: (31 * Math.PI) / 180, pitch: (-12 * Math.PI) / 180 }),
+      m,
+      i,
+      j,
+      section(m, i).count,
+    )
+    await page.mouse.move(q.x, q.y + y)
+    const hint = page.locator('#hint')
+    await expect(hint).toContainText(address)
+    await expect(hint).toContainText(m === mixtral ? 'Active for this token' : 'After GELU')
+    await page.mouse.click(q.x, q.y + y)
+    if (m === mixtral) {
+      await expect(page.locator('#run-scale')).not.toHaveText('1.0×')
+      await page.keyboard.press('Escape')
+    } else await expect(page.locator('.trail')).toHaveAttribute('data-address', address)
   }
 })

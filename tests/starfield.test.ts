@@ -4,7 +4,7 @@ import { Timeline } from '../src/timeline.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Contents } from '../src/draw/details.ts'
-import { section, stars } from '../src/draw/starfield.ts'
+import { section, starHit, stars } from '../src/draw/starfield.ts'
 import { Experiment, Lab } from '../src/experiment.ts'
 import { giant, kimi2, kimi31, mixtral, models, pocket } from '../src/models.ts'
 import { Lens } from '../src/navigate.ts'
@@ -126,4 +126,40 @@ test('live stars and weight inputs change with each visit to a shared Pocket blo
   assert.equal(passes.size, 3)
   assert.notDeepEqual(powers[0], powers[1])
   assert.notDeepEqual(powers[1], powers[2])
+})
+
+test('one-to-one stars lead to their own address and larger groups disclose the range', () => {
+  for (const m of [pocket, mixtral, giant, kimi2, kimi31]) {
+    const lens = new Lens(m, screen)
+    const e = new Experiment(lens, new Lab(m), 'inference')
+    const state = playback(e)
+    const i = e.block
+    const layer = lens.plate(i)
+    const { routed } = section(m, i)
+    for (const star of stars(lens, lens.p, state, i)) {
+      const { node, note } = starHit(lens, state, star)
+      if (m === pocket) {
+        assert.equal(node.role, 'unit')
+        assert.equal(node.index, star.slot)
+        assert.equal(node.tensor?.kind, 'up')
+        assert.match(note!, /After GELU/)
+      } else if (star.slot >= routed) {
+        assert.equal(node.role, 'shared')
+        assert.equal(node.index, star.slot - routed)
+      } else if (m.experts <= 64) {
+        assert.equal(node.role, 'expert')
+        assert.equal(node.index, star.slot)
+        assert.equal(note, star.power ? 'Active for this token' : 'Idle for this token')
+      } else {
+        const count = m.experts / routed
+        const from = star.slot * count
+        const active = e.experts(i).filter((j) => j >= from && j < from + count)
+        assert.ok(note!.includes('Experts ' + (from + 1) + '–' + (from + count)))
+        if (active.length === 1) {
+          assert.equal(node.role, 'expert')
+          assert.equal(node.index, active[0])
+        } else assert.equal(node, layer.children[1])
+      }
+    }
+  }
 })

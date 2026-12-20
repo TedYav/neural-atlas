@@ -5,7 +5,7 @@ import './places.css'
 import projectLicense from '../LICENSE?raw'
 import interLicense from '@fontsource-variable/inter/LICENSE?raw'
 import plexLicense from '@fontsource/ibm-plex-mono/LICENSE?raw'
-import { into, type Path, type Region } from './atlas.ts'
+import { into, type Region } from './atlas.ts'
 import { Experiment, Lab, type Mode } from './experiment.ts'
 import { mountPlayer, nextBeat, removePlayer, updatePlayer } from './player.ts'
 import { Timeline, drift } from './timeline.ts'
@@ -244,15 +244,16 @@ function openInfo(about: boolean) {
 }
 
 function hover(pos?: Point) {
-  const target =
+  const hit =
     pos && !menu && !cinema && !(canRotate() && orbit.moving) && !lens.flight
       ? scene.target(lens, state, pos)
       : undefined
-  canvas.style.cursor = target ? 'pointer' : ''
-  if (state.highlight === target && !target) return
-  state.highlight = target
+  canvas.style.cursor = hit ? 'pointer' : ''
+  if (!state.highlight && !hit) return
+  state.highlight = hit?.node
+  state.selectedStar = hit?.star
   overlayDirty = true
-  hud.hint(lens, state.labels && !timeline ? target : undefined, pos?.x, pos?.y, state)
+  hud.hint(lens, state.labels && !timeline?.playing ? hit?.node : undefined, pos?.x, pos?.y, state, hit?.note)
   request()
 }
 
@@ -326,21 +327,19 @@ function divePlate(index: number) {
 
 function tap(pos: Point) {
   takeControl()
-  const target = scene.target(lens, state, pos)
+  const target = scene.target(lens, state, pos)?.node
   if (!target) return
   if (['input', 'output', 'layer'].includes(target.role)) {
     divePlate(target.plate)
     return
   }
-  const path = lens.pathUnder(pos)
-  const prefix = path.slice(
-    0,
-    path.findIndex((r) => r.address === target.address),
-  )
-  const fullPath: Path = [...prefix, ...into(target)]
-  lens.select(fullPath)
-  const i = lens.stops.findIndex((s) => s.node?.address === target.address)
-  if (i >= 0) go(i)
+  // A star need not be over its corresponding tile. Resolve its canonical
+  // address exactly as a shared link does, then fly to the chosen stop.
+  const old = lens.cam
+  if (!aim(lens, target.address)) return
+  const level = lens.level
+  lens.cam = old
+  go(level)
 }
 
 function setModel(m: Model, next = new Lens(m, measure()), focus = true) {
@@ -370,6 +369,7 @@ function nudge(factor: number) {
 
 function pause() {
   if (timeline) {
+    hover()
     timeline.toggle()
     last = performance.now()
     redraw()
@@ -764,6 +764,7 @@ el('transport').addEventListener('input', (e) => {
   const control = e.target as HTMLInputElement
   if (control.id === 'speed') timeline.speed = +control.value
   if (control.id === 'seek') {
+    hover()
     timeline.seek(+control.value)
     last = performance.now()
   }

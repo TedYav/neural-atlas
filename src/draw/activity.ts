@@ -249,10 +249,20 @@ export function wave(ctx: Pen, lens: Lens, state: Contents, s: Signal, seconds: 
 
 /** Mark one address during the long flight so the same number can be
  * followed as it disappears into the crowd on the return trip. */
-export function beacon(ctx: Pen, lens: Lens, p: Projection, c: RGB = gold, seconds = 0) {
+export function beacon(
+  ctx: Pen,
+  lens: Lens,
+  p: Projection,
+  c: RGB = gold,
+  seconds = 0,
+  star?: Point,
+  detail = 1,
+) {
   const r = lens.last.node!
   const { x: u, y: v } = center(r.box)
-  const { x, y } = p.project(r.plate, u, v)
+  const q = p.project(r.plate, u, v)
+  const x = star ? lerp(star.x, q.x, detail) : q.x,
+    y = star ? lerp(star.y, q.y, detail) : q.y
   if (x < 0 || x > lens.view.w || y < 0 || y > lens.view.h) return
   const size = Math.min(r.box.w * p.width, r.box.h * p.height)
   const rad = Math.max(9, 0.49 * size)
