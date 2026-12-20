@@ -146,7 +146,11 @@ function popover(id: 'model-list' | 'settings', keyboard = false) {
     menu === 'settings' ? '.palettes [aria-pressed="true"]' : '[aria-pressed="true"]',
   )
   if (keyboard) selected?.focus({ preventScroll: true })
-  if (menu === 'model-list') selected?.scrollIntoView({ block: 'nearest' })
+  if (menu === 'model-list') {
+    const choices = el(menu).querySelector<HTMLElement>('.model-choices')!
+    choices.scrollTop = 0
+    selected?.scrollIntoView({ block: 'nearest' })
+  }
 }
 
 async function copyPlace(button: HTMLButtonElement) {
@@ -660,6 +664,17 @@ document.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
       e.preventDefault()
       const dir = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1
+      const across =
+        menu === 'model-list' &&
+        current >= 0 &&
+        current < models.length &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        choices[0].offsetLeft !== choices[models.length - 1].offsetLeft
+      if (across) {
+        const target = current + dir * Math.ceil(models.length / 2)
+        if (target >= 0 && target < choices.length) choices[target].focus()
+        return
+      }
       const index =
         e.key === 'Home'
           ? 0

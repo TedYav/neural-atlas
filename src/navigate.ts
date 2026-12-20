@@ -67,7 +67,7 @@ export function scaleStops(m: Model, v: View, path: Path): Stop[] {
     if (node.role === 'weight') {
       // The scalar needs room for its digits even above a landscape playback strip.
       const height = clamp(v.h * 0.26, 70, 160)
-      zoom *= Math.min(Math.min(v.w * 0.37, 210) / sx, height / sy)
+      zoom *= Math.max(60 / Math.min(sx, sy), Math.min(Math.min(v.w * 0.37, 210) / sx, height / sy))
       zoom = Math.max(last * 1.32, zoom)
     } else if (stops.length > 1) {
       // Keep a panel between the address and the size comparison at its

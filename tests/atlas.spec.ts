@@ -268,7 +268,7 @@ test('model and display menus can be used entirely by keyboard', async ({ page }
   await expect(page.locator('[data-model="gpt2"]')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect(page.locator('#model-name')).toHaveText('Mixtral 8×7B')
+  await expect(page.locator('#model-name')).toHaveText('SmolLM2 360M')
   await expect(page.locator('#model')).toBeFocused()
   await page.locator('#display').press('Enter')
   await page.keyboard.press('ArrowRight')
@@ -306,8 +306,18 @@ test('the common scale can move between all stops, pause, scrub and return', asy
   for (const [i, expected] of [
     '1',
     '2,976',
+    '260,032',
+    '1,961,622',
+    '15,191,712',
     '124,439,808',
+    '361,821,120',
+    '1,100,048,384',
+    '3,212,749,824',
+    '8,030,261,248',
+    '23,572,403,200',
     '46,702,792,704',
+    '70,553,706,496',
+    '140,620,634,112',
     '405,853,388,800',
     '1,026,408,232,448',
     '2,780,110,363,392',
@@ -369,8 +379,18 @@ test('ordered picker, addressed weight, copy link, local labels and exact block 
   await page.locator('#model').click()
   await expect(page.locator('#model-list [data-model] b')).toHaveText([
     'Pocket GPT',
+    'Stories 260K',
+    'TinyStories 2M',
+    'Stories 15M',
     'GPT-2 Small',
+    'SmolLM2 360M',
+    'TinyLlama 1.1B',
+    'Llama 3.2 3B',
+    'Llama 3.1 8B',
+    'Mistral Small 24B',
     'Mixtral 8×7B',
+    'Llama 3.1 70B',
+    'Mixtral 8×22B',
     'Llama 3.1 405B',
     'Kimi K2',
     'Kimi K3.1 Pro',

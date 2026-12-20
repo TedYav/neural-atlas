@@ -9,10 +9,7 @@ import { Experiment, Lab } from '../src/experiment.ts'
 const screen = { w: 1366, h: 660, dpr: 2 }
 
 test('the picker is strictly ascending, independent of the starting model', () => {
-  assert.deepEqual(
-    models.map((m) => m.id),
-    ['pocket', 'gpt2', 'mixtral', 'llama', 'kimi-k2', 'kimi-k31', 'giant'],
-  )
+  assert.equal(new Set(models.map((m) => m.id)).size, models.length)
   for (let i = 1; i < models.length; i++) assert.ok(counts(models[i - 1]).total < counts(models[i]).total)
 })
 

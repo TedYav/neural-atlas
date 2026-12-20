@@ -24,7 +24,8 @@ export function text(id: string, value: string) {
 export function modelMenu(current: Model) {
   html(
     'model-list',
-    `<h2>Choose a model</h2>` +
+    `<h2>Choose a model <span>${models.length} models · by size</span></h2>
+      <div class="model-choices" style="--rows:${Math.ceil(models.length / 2)}">` +
       models
         .map((m) => {
           const c = counts(m)
@@ -33,7 +34,7 @@ export function modelMenu(current: Model) {
       <span class="model-count">${c.total < 10000 ? full(c.total) : amount(c.total)}</span>${current === m ? icon('check') : ''}</button>`
         })
         .join('') +
-      `<button id="compare">${icon('focus')} Compare model sizes</button>`,
+      `</div><button id="compare">${icon('focus')} Compare model sizes</button>`,
   )
 }
 

@@ -69,7 +69,7 @@ export function explanation(m: Model, r: Region) {
       if (m.kimi)
         return 'This head builds its own query, key and value from compressed features shared across heads.'
       return m.heads !== m.kv
-        ? `This head asks its own question. It shares a set of keys and values with ${m.heads / m.kv - 1} other heads.`
+        ? `This head asks its own question. It shares a set of keys and values with ${m.heads / m.kv - 1} other head${m.heads / m.kv === 2 ? '' : 's'}.`
         : 'A query looks for matching keys. The better the match, the more of that token’s value passes through.'
     case 'kv':
       return `A group of ${m.heads / m.kv} heads shares these keys and values. Each head still has its own query.`

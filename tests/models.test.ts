@@ -44,3 +44,31 @@ test('hello counts scalar multiplies in the two cached decode steps, not every s
   )
   assert.equal(projectionWork(pocket, 1, 2), projectionWork(pocket, 1) * 2 - pocket.width * pocket.vocab)
 })
+
+test('new decoders reconcile with the published headers and logical tensor totals', () => {
+  const expected = {
+    'stories-260k': 260_032,
+    'stories-2m': 1_961_622,
+    'stories-15m': 15_191_712,
+    smollm2: 361_821_120,
+    tinyllama: 1_100_048_384,
+    'llama-3b': 3_212_749_824,
+    'llama-8b': 8_030_261_248,
+    'mistral-24b': 23_572_403_200,
+    'llama-70b': 70_553_706_496,
+    'mixtral-22b': 140_620_634_112,
+  }
+  for (const [id, total] of Object.entries(expected)) {
+    const model = models.find((m) => m.id === id)!
+    assert.equal(model.data, 'illustrated')
+    assert.ok(model.sources.length > 0)
+    assert.equal(counts(model).total, total, id)
+  }
+  assert.equal(counts(models.find((m) => m.id === 'mixtral-22b')!).active, 39_152_031_744)
+})
+
+test('Mistral Small scores and mixes 32 heads of width 128 inside its 5,120-wide stream', () => {
+  const m = models.find((m) => m.id === 'mistral-24b')!
+  assert.equal(counts(m).blocks[0].mix, 4096 * 5120)
+  assert.equal(projectionWork(m, 2) - projectionWork(m, 1), 40 * 2 * 32 * 128)
+})

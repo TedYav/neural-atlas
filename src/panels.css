@@ -14,7 +14,7 @@
   top: calc(var(--top) + 10px);
 }
 #model-list {
-  width: min(362px, 100% - var(--gutter) * 2);
+  width: min(690px, 100% - var(--gutter) * 2);
   left: var(--gutter);
   top: calc(var(--top) + clamp(24px, 4.5vh, 60px) + clamp(46px, 4.3vw, 68px));
   max-height: calc(100% - var(--top) - 143px);
@@ -22,7 +22,7 @@
 #settings { width: min(312px, 100% - var(--gutter) * 2); right: var(--gutter) }
 .popover h2, .eyebrow { font: 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft) }
 .popover h2 { padding: 10px 12px }
-.popover > button {
+.popover > button, .model-choices button {
   width: 100%;
   padding: 13px 12px;
   text-align: left;
@@ -268,24 +268,31 @@
   color: var(--accent);
   font-size: 13px;
 }
-#modal:has(.comparison) { width: min(906px,100vw - 32px); padding: 22px 29px; max-height: 92dvh; background: #0a0e18 }
+#modal:has(.comparison) { width: min(1010px,100vw - 32px); padding: 22px 29px; max-height: 92dvh; background: #0a0e18 }
 #modal .comparison h2 { margin: 0 28px 4px 0 }
-.measure-body { display: grid; grid-template-columns: 1fr 315px; align-items: center; gap: 28px; margin: 15px 0 }
+.measure-body { display: grid; grid-template-columns: minmax(0,1fr) clamp(350px,39vw,410px); align-items: center; gap: 28px; margin: 15px 0 }
 .disc-field { height: clamp(354px,55dvh,516px); position: relative; min-width: 0; overflow: hidden; border-radius: 14px; background:#060910; border: 1px solid var(--edge) }
 #discs { touch-action:none }
 .units span { font: 25px var(--mono); color:white; letter-spacing: -1px; display:block }
 .units small { font-size:13px;color:var(--soft) }
 #countdown { min-height: 52px; font-size: 14px; margin: 12px 0; color:#a5e7de }
-#disc-list { display:flex;flex-direction:column;gap:3px }
-#disc-list button { height:42px; justify-content:flex-start; gap:11px; padding: 0 12px; color:#d2def4; font-size:14px; border:1px solid transparent }
+#disc-list { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;max-height:clamp(148px, 92dvh - 335px, 410px);overflow:auto;scrollbar-width:thin;padding:4px;overscroll-behavior:contain }
+#disc-list button:focus-visible {outline-offset: -1px}
+#disc-list button { height:40px; justify-content:flex-start; gap:7px; padding: 0 6px; color:#d2def4; font-size:12px; border:1px solid transparent }
+#disc-list button span {white-space:nowrap;letter-spacing:-.2px}
 #disc-list button[aria-pressed=true] { border-color:#ffffff24; background:#ffffff09 }
 #disc-list button:hover { background:#ffffff0c }
 #disc-list i { width:10px; height:10px; background:var(--disc); border-radius:50%; box-shadow:0 0 8px color-mix(in srgb,var(--disc),transparent 60%) }
-#disc-list b { margin-left:auto; font:13px var(--mono); color:var(--disc) }
+#disc-list b { margin-left:auto; font:11px var(--mono); color:var(--disc) }
 .measure-controls { display:flex;gap:23px;align-items:center }
 #sweep { width:180px; gap:8px; height:38px; font-weight:530; font-size:13px; color:var(--accent); background:#11252c; border:1px solid #77efdc35 }
 #sweep svg { width:15px;height:15px }
 #measure { flex:1; min-width:0; accent-color:var(--accent); cursor:ew-resize }
+@media (max-width:970px) {
+  #disc-list button { font-size:11.5px; padding:0 6px; display:grid; grid-template-columns:12px 1fr; grid-template-rows:18px 14px; gap:0 4px; text-align:left }
+  #disc-list i { width:8px; height:8px; grid-row:1/3 }
+  #disc-list b { margin:0 }
+}
 @media (max-width:760px) {
   #modal:has(.comparison) { width: min(460px,100vw - 20px); padding: 18px 16px }
   #modal .comparison h2 { font-size:21px }
@@ -296,10 +303,9 @@
   .units span { font-size:18px }
   .units small { font-size:11px }
   #countdown {font-size:12px; min-height:36px; margin:4px 0 }
-  #disc-list { display:grid; grid-template-columns:1fr 1fr }
-  #disc-list button { height:39px; font-size:11.5px; padding:0 6px; display:grid; grid-template-columns:12px 1fr; grid-template-rows:18px 14px; gap:0 4px; text-align:left }
-  #disc-list i { width:8px; height:8px; grid-row:1/3 }
-  #disc-list b { margin:0; font-size:10px }
+  #disc-list { max-height:clamp(87px, 59dvh - 264px, 218px) }
+  #disc-list button { height:39px }
+  #disc-list b { font-size:10px }
   #sweep { width:145px; font-size:12px; gap:6px }
   .measure-controls { gap:12px }
 }
@@ -308,20 +314,56 @@
 #size-info:hover { text-decoration:underline; text-underline-offset:3px }
 #discs { cursor:ew-resize }
 #countdown { font-variant-numeric:tabular-nums }
-#model-list { background: #0e1421; scrollbar-width: thin }
-#model-list > button { padding-block: 10px }
-#model-list small { display: block; line-height: 1.5 }
-#model-list .model-count { font-variant-numeric: tabular-nums }
+
+#model-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #0e1421;
+}
+#model-list h2 { display:flex; align-items:center; justify-content:space-between }
+#model-list h2 span { color:#8999b5; text-transform:none; letter-spacing:0 }
+.model-choices {
+  display:grid;
+  grid-template-rows:repeat(var(--rows),auto);
+  grid-auto-flow: column;
+  grid-auto-columns:minmax(0,1fr);
+  column-gap:12px;
+  overflow:auto;
+  scrollbar-width: thin;
+  padding:4px;
+  overscroll-behavior:contain;
+}
+.model-choices button { padding: 9px 11px; gap:7px }
+.model-choices button:focus-visible {outline-offset:-1px}
+.model-choices small { display: block; line-height: 1.45; font-size:11px }
+.model-choices .model-count { font-variant-numeric: tabular-nums }
 @media (max-height: 800px) {
-  #model-list > button { padding-block: 7px }
+  .model-choices button { padding-block: 6px }
   #model-list { max-height: calc(100% - var(--top) - 104px) }
 }
-@media (max-width: 550px) {
-  #model-list { max-height: calc(100% - var(--top) - 74px); padding: 6px }
-  #model-list > button { padding: 7px 8px; gap: 6px }
-  #model-list small { font-size: 10.5px }
-  #model-list .model-count { font-size: 11px }
+@media (max-width: 699px) {
+  #model-list { width:min(368px, 100% - var(--gutter) * 2); max-height: calc(100% - var(--top) - 74px); padding: 6px }
+  .model-choices { display:flex; flex-direction:column }
+  .model-choices button { padding: 7px 8px; gap: 6px }
+  .model-choices small { font-size: 10.5px }
+  .model-choices .model-count { font-size: 11px }
+}
+@media (max-width: 370px) {
+  #disc-list button { font-size:10.5px; padding:1px 3px; grid-template-columns:9px minmax(0,1fr) }
+  #disc-list i { width:6px; height:6px }
+  #modal:has(.comparison) {padding:12px 10px;max-height:96dvh}
+  #modal .comparison h2 {font-size:18px;margin-right:36px}
+  #modal .comparison .close {right:9px;top:9px}
+  #modal .comparison > p {max-width:calc(100% - 38px)}
+  .comparison p {font-size:11px}
+  .disc-field {height:clamp(125px,28dvh,255px)}
+  .measure-body {gap:7px;margin:7px 0}
+  .units {gap:3px}
+  #sweep {width:128px;gap:4px;font-size:11px}
 }
 @media (max-height: 510px) {
   #model-list { max-height: calc(100% - 58px) }
+  #model-list h2 {display:none}
+  #model-list #compare {margin:0;padding-block:7px}
 }

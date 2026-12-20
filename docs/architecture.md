@@ -17,10 +17,16 @@ Kimi K2 keeps a compressed record of past tokens. Kimi K3.1 Pro mixes two kinds 
 
 ## Layouts and sources
 
-The [model definitions](../src/models.ts) are the source of dimensions and counts in the app. These are parameter counts for the represented layouts. They exclude checkpoints’ auxiliary buffers, inference caches, optimizer state and quantization metadata.
+The [model registry](../src/models.ts) computes the counts from the dimensions, including the [rotary decoder catalog](../src/catalog.ts). These are parameter counts for the represented layouts. They exclude checkpoints’ auxiliary buffers, inference caches, optimizer state and quantization metadata.
 
+* **Stories 260K and Stories 15M** use Andrej Karpathy’s [llama2.c models](https://github.com/karpathy/llama2.c#models) trained on TinyStories. The [TinyLlamas files](https://huggingface.co/karpathy/tinyllamas/tree/0bd21da7698eaf29a0d7de3992de8a46ef624add) give the dimensions directly. The seven integers of the binary header are width, feedforward width, blocks, query heads, key/value heads, signed vocabulary size and context length. They read `64, 172, 5, 8, 4, 512, 512` and `288, 768, 6, 6, 6, 32000, 256`. Positive vocabulary sizes indicate shared tables. Removing the 28-byte header and the rotary frequency arrays leaves 260,032 and 15,191,712 float32 values.
+* **TinyStories 2M** follows shibatch’s [tinygpt1m configuration](https://huggingface.co/shibatch/tinygpt1m/blob/35183741eec9273e191b1f3b333c6ce3655e4b58/hf/config.json). Summing the shapes in the safetensors header gives 1,961,622 parameters. It has the same number of blocks as Pocket GPT but nearly 660 times the weights.
 * **GPT-2 Small** follows [OpenAI’s original implementation](https://github.com/openai/gpt-2/blob/master/src/model.py) and [the 124M model configuration](https://huggingface.co/openai-community/gpt2/blob/main/config.json). The output layer reads the same token table as the input. The two paths lead to the same global parameter numbers.
+* **SmolLM2 360M and TinyLlama 1.1B** follow the published [Hugging Face](https://huggingface.co/HuggingFaceTB/SmolLM2-360M/blob/f8027fd0eaeea54caa13c31d31b9fdc459c38b49/config.json) and [TinyLlama](https://huggingface.co/TinyLlama/TinyLlama-1.1B-intermediate-step-1431k-3T/blob/59f6f375b26bde864a6ca194a9a3044570490064/config.json) configurations. The former ties the token tables. The latter keeps two independent copies.
+* **Llama 3.2 3B, Llama 3.1 8B and Llama 3.1 70B** use the dimensions in Red Hat’s [3B](https://huggingface.co/RedHatAI/Llama-3.2-3B-Instruct-FP8/blob/f94118b8f9f26f1aff06b488468d33fa4c486475/config.json), [8B](https://huggingface.co/RedHatAI/Meta-Llama-3.1-8B-Instruct-FP8/blob/5bbe28ab517619a8766527ab71c5df1f6f162f1d/config.json) and [70B](https://huggingface.co/RedHatAI/Meta-Llama-3.1-70B-Instruct-FP8/blob/8bde01a8b2d1da0dbcb3ba298efc5387fead8d57/config.json) conversions. We checked the totals against Meta’s original [3B](https://huggingface.co/meta-llama/Llama-3.2-3B), [8B](https://huggingface.co/meta-llama/Llama-3.1-8B) and [70B](https://huggingface.co/meta-llama/Llama-3.1-70B) tensor counts. Only the 3B shares the input and output weights.
+* **Mistral Small 24B** uses [Mistral’s 2501 base configuration](https://huggingface.co/mistralai/Mistral-Small-24B-Base-2501/blob/b0a2e4ed093c26997495ae625528f81ea04b749f/config.json). Each of the 32 heads has 128 channels. The output projection maps 4,096 channels back to 5,120.
 * **Mixtral 8×7B** follows [the Mixtral paper](https://arxiv.org/abs/2401.04088) and [Mistral’s configuration](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1/blob/main/config.json). Eight key/value groups serve 32 queries. Each token uses two of eight feedforward experts per block.
+* **Mixtral 8×22B** follows [Mistral’s configuration](https://huggingface.co/mistralai/Mixtral-8x22B-v0.1/blob/e1cd34ff1747406fb2277635ed25242803009bc2/config.json). It keeps the two-of-eight routing policy over 56 blocks. The [count tests](../tests/models.test.ts) compare stored weights with the published totals for both Mixtrals and the other models.
 * **Llama 3.1 405B** follows [Meta’s architecture table](https://arxiv.org/abs/2407.21783) and [the 405B configuration published with Red Hat’s FP8 conversion](https://huggingface.co/RedHatAI/Meta-Llama-3.1-405B-Instruct-FP8/blob/main/config.json). The count uses 128,256 vocabulary rows, independent input and output tables, 128 query heads and eight key/value groups.
 * **Kimi K2** follows Moonshot AI’s [model card](https://huggingface.co/moonshotai/Kimi-K2-Instruct) and [configuration](https://huggingface.co/moonshotai/Kimi-K2-Instruct/blob/fd1984e2b7a3350dbf7305fe73a4ede25c14de50/config.json). It uses 64 heads of multi-head latent attention. A dense block comes first. In each of the next 60 blocks the router chooses eight of 384 experts. One more expert always runs.
 * **Kimi K3.1 Pro** follows Moonshot AI’s [model card](https://huggingface.co/moonshotai/Kimi-K3.1-Pro) and [configuration](https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/c51ef0766d2cef8b78c972f97710245f9866c939/config.json). All 93 text blocks use 96 heads. Every fourth block and the final block use gated DSA. The other 69 use KDA. The first block is dense. Later blocks select 16 of 896 routed experts and use both shared experts. The [image input](https://tedyav.github.io/neural-atlas/#kimi-k31/IN:IMG) contains the 27-block MoonViT-V2 encoder and the projection into the text model.
@@ -29,13 +35,13 @@ The [model definitions](../src/models.ts) are the source of dimensions and count
 
 ## Counting without allocating the weights
 
-For the GPT, Mixtral, Llama and Atlas layouts, let `d` be model width, `f` feedforward width, `H` query heads and `K` groups of keys and values. Each head has width `d/H`. Let `b` be 1 for the two GPT-style layouts with biases, otherwise 0.
+For the non-Kimi layouts, let `d` be model width, `f` feedforward width, `H` query heads and `K` groups of keys and values. Head width `a` defaults to `d/H`. Mistral Small 24B specifies its own value. Let `b` be 1 for the two GPT-style layouts with biases, otherwise 0.
 
 | Component | Trainable numbers |
 | --- | ---: |
 | Embeddings | `(vocabulary + learned positions) × d` |
 | One normalization | `(1 + b) × d` |
-| Query, key, value and output projections | `(d + b) × (2d + 2Kd/H)` |
+| Query, key, value and output projections | `(d + b) × 2a(H + K)` |
 | One GPT-style feedforward network | `(d + 1) × f + (f + 1) × d` |
 | One gated feedforward network | `3df` |
 | Router, when present | `d × number of experts` |

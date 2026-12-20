@@ -14,7 +14,7 @@ Neural Atlas is an original interactive visualization by TedYav, released under 
 
 ## Models and learning
 
-The [architecture notes](docs/architecture.md#layouts-and-sources) link to OpenAI’s GPT-2 implementation, Mistral AI’s Mixtral paper and configuration, Meta’s Llama 3 paper and the 405B configuration published by Red Hat. The two Kimi maps use Moonshot AI’s published descriptions, configurations and tensor shapes for [Kimi K2](https://huggingface.co/moonshotai/Kimi-K2-Instruct) and [Kimi K3.1 Pro](https://huggingface.co/moonshotai/Kimi-K3.1-Pro). The large models illustrate dimensions and computation. No model checkpoints, training corpora or vendor logos ship with the app.
+The [architecture notes](docs/architecture.md#layouts-and-sources) link to the work of Andrej Karpathy (llama2.c), shibatch (tinygpt1m), OpenAI (GPT-2), Hugging Face (SmolLM2), TinyLlama, Mistral AI (Mistral Small and Mixtral), Meta (Llama) and Red Hat (public configuration files). The two Kimi maps use Moonshot AI’s published descriptions, configurations and tensor shapes for [Kimi K2](https://huggingface.co/moonshotai/Kimi-K2-Instruct) and [Kimi K3.1 Pro](https://huggingface.co/moonshotai/Kimi-K3.1-Pro). The large models illustrate dimensions and computation. No model checkpoints, training corpora or vendor logos ship with the app.
 
 Pocket GPT implements a small transformer from scratch. Its references include [Vaswani et al. on attention](https://arxiv.org/abs/1706.03762), [Hendrycks and Gimpel on GELU](https://arxiv.org/abs/1606.08415) and [Kingma and Ba on Adam](https://arxiv.org/abs/1412.6980). The long zoom takes inspiration from Charles and Ray Eames’s *Powers of Ten*.
 

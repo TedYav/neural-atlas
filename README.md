@@ -33,7 +33,7 @@ The address above the map tells you where you are. In `47:04:E:83:227`, the part
 | Zoom at a point | Wheel or pinch |
 | Pan | Drag or arrow keys |
 | Inspect a part | Click or tap it |
-| Compare the areas of all seven models | Click the parameter count or press `C` |
+| Compare the areas of all 17 models | Click the parameter count or press `C` |
 | Compare parts of a block | Tap the two colored squares below it |
 | Return to a parent or share a view | Tap a segment of the address or its link icon |
 | Change scale | Drag the ruler, click its labels, or use `+` and `−` |
@@ -50,14 +50,24 @@ The address above the map tells you where you are. In `47:04:E:83:227`, the part
 | Model | Blocks | Unique parameters | Data |
 | --- | ---: | ---: | --- |
 | Pocket GPT | 2 | 2,976 | A transformer trained and run in this tab |
+| [Stories 260K](https://tedyav.github.io/neural-atlas/#stories-260k) | 5 | 260,032 | Published shape, paired queries and a 512-token vocabulary |
+| [TinyStories 2M](https://tedyav.github.io/neural-atlas/#stories-2m) | 2 | 1,961,622 | Published shape, nine heads in three groups |
+| [Stories 15M](https://tedyav.github.io/neural-atlas/#stories-15m) | 6 | 15,191,712 | Published shape, shared token table |
 | GPT-2 Small | 12 | 124,439,808 | Published shape, illustrated values and activity |
+| [SmolLM2 360M](https://tedyav.github.io/neural-atlas/#smollm2) | 32 | 361,821,120 | Published shape, 15 heads in five groups |
+| [TinyLlama 1.1B](https://tedyav.github.io/neural-atlas/#tinyllama) | 22 | 1,100,048,384 | Published shape, four key/value groups |
+| [Llama 3.2 3B](https://tedyav.github.io/neural-atlas/#llama-3b) | 28 | 3,212,749,824 | Published shape, shared token table |
+| [Llama 3.1 8B](https://tedyav.github.io/neural-atlas/#llama-8b) | 32 | 8,030,261,248 | Published shape, eight key/value groups |
+| [Mistral Small 24B](https://tedyav.github.io/neural-atlas/#mistral-24b) | 40 | 23,572,403,200 | Published shape, attention narrows to 4,096 features |
 | Mixtral 8×7B | 32 | 46,702,792,704 | Published shape, illustrated two-of-eight routing |
+| [Llama 3.1 70B](https://tedyav.github.io/neural-atlas/#llama-70b) | 80 | 70,553,706,496 | Published shape, 64 heads in eight groups |
+| [Mixtral 8×22B](https://tedyav.github.io/neural-atlas/#mixtral-22b) | 56 | 140,620,634,112 | Published shape, illustrated two-of-eight routing |
 | Llama 3.1 405B | 126 | 405,853,388,800 | Published shape, illustrated values and activity |
 | [Kimi K2](https://tedyav.github.io/neural-atlas/#kimi-k2) | 61 | 1,026,408,232,448 | Published shape, eight routed experts plus one shared in each sparse block |
 | [Kimi K3.1 Pro](https://tedyav.github.io/neural-atlas/#kimi-k31) | 93 | 2,780,110,363,392 | Published shape, 16 routed experts plus two shared in each sparse block, vision encoder included |
 | Atlas 10T | 96 | 9,954,672,001,024 | Invented two-of-64 mixture of experts |
 
-The large models use deterministic weights generated from their addresses. The atlas never downloads a checkpoint. “Hi!” is a scripted example. Pocket GPT uses a 24-token vocabulary and nine short training examples. It runs locally and keeps changes in memory until reset or reload.
+Every model except Pocket GPT uses deterministic weights generated from its addresses. The atlas never downloads a checkpoint. “Hi!” is a scripted example. Pocket GPT uses a 24-token vocabulary and nine short training examples. It runs locally and keeps changes in memory until reset or reload.
 
 For a close look at two ways of remembering context, compare Kimi K3.1 Pro’s [running memory in block 47](https://tedyav.github.io/neural-atlas/#kimi-k31/47) with [sparse attention in block 48](https://tedyav.github.io/neural-atlas/#kimi-k31/48).
 
